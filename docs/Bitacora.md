@@ -13,9 +13,9 @@ Al hacer Refresh en Updates salió: `Temporary failure resolving 'deb.debian.org
 ```
 ip -br a
 ip r
-cat/etc/resolv.conf
-ping 8.8.8.8   (respondio correcto)
-ping google.com (Fallo)
+cat /etc/resolv.conf
+ping 8.8.8.8       #respondio correcto
+ping google.com    #Fallo
 ```
 
 El DNS configurado era `192.168.0.1` (router del ISP)
