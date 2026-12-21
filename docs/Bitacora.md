@@ -20,4 +20,4 @@ ping google.com (Fallo)
 
 El DNS configurado era `192.168.0.1` (router del ISP)
 
-**Solución:** DNS 1.1.1.1 y 8.8.8.8 en System → DNS.
+**Solución:** DNS `1.1.1.1` y `8.8.8.8` en System → DNS.
