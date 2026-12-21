@@ -1,1 +1,1 @@
-Configuracion de Red interna 
+# Configuración de Red interna 
