@@ -337,6 +337,20 @@ printf "nameserver 10.10.10.1\nnameserver 1.1.1.1\n" | sudo tee /etc/resolv.conf
 - Diagnosticar por capas (local → Internet por IP → nombres) dice exactamente dónde está la falla.
 - La prueba real de un cambio de red es **reiniciar** y comprobar que se mantiene.
 
+### Uptime Kuma en la red nueva
+
+- El monitor de **Proxmox** quedó en rojo después de la migración: apuntaba a la IP vieja. Lo cambié a
+  `https://10.10.10.10:8006` y volvió a verde.
+- Kuma usa las **IPs reales del lab**: docker-host y Proxmox están en la misma red, así que no pasa por el port
+  forwarding.
+- Agregué un **port forwarding** para Kuma en el hEX S: `3001` → `10.10.10.20:3001`, solo desde la red de la casa.
+  Probado desde el celular con `http://<IP-WAN-del-hEX>:3001` ✅.
+
+```routeros
+/ip firewall nat add chain=dstnat in-interface=ether1 src-address=192.168.0.0/24 protocol=tcp \
+    dst-port=3001 action=dst-nat to-addresses=10.10.10.20 to-ports=3001 comment="Acceso Kuma desde la red Tigo"
+```
+
 ### Pendientes
 
 - [x] Configurar el MikroTik hEX S con la red del lab `10.10.10.0/24`.
@@ -345,5 +359,6 @@ printf "nameserver 10.10.10.1\nnameserver 1.1.1.1\n" | sudo tee /etc/resolv.conf
 - [x] Firewall del hEX S y administración solo por cable.
 - [x] docker-host con IP fija `10.10.10.20`.
 - [ ] hEX S: DNS para clientes, lease de 1 día, puertos sin uso, usuario propio en lugar de `admin`.
-- [ ] Port forwarding de Uptime Kuma (`3001`) y actualizar los monitores a las IPs nuevas.
+- [x] Port forwarding de Uptime Kuma (`3001`) y monitor de Proxmox con la IP nueva.
+- [ ] Monitor del MikroTik (ping `10.10.10.1`) en Uptime Kuma.
 - [ ] Zabbix.
