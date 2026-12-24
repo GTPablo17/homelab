@@ -283,11 +283,24 @@ Decisión en [ADR 0002](decisiones/0002-acceso-al-lab-desde-la-casa.md).
 Al comparar la configuración final con lo planeado vi que **faltan las reglas de firewall**, el *Allow Remote
 Requests* del DNS, el lease de 1 día y desactivar los puertos sin uso. Quedan como pendientes de seguridad.
 
+### Seguridad del hEX S
+
+- Le puse **contraseña** al usuario `admin` (no tenía).
+- Apliqué el **firewall** (`input` solo desde la LAN; `forward` bloquea lo nuevo desde la WAN excepto el port
+  forwarding).
+- **Sorpresa:** aun con el firewall seguía entrando a Winbox desde el WiFi. Era porque entraba **por MAC**:
+  MAC-Winbox trabaja en capa 2 y el firewall de IP no lo ve. Creé la lista de interfaces `LAN` (`DHCPbridge`) y
+  limité a ella el MAC-server, el MAC-Winbox y el descubrimiento de vecinos.
+- La sesión que ya tenía abierta siguió viva; la prueba real fue cerrar Winbox y volver a entrar.
+- **Resultado:** desde el WiFi el router ya no aparece ni deja entrar; **solo por cable** ✅.
+- Lo hice sin Safe Mode y salió bien, pero para la próxima: Safe Mode siempre al tocar firewall o accesos.
+
 ### Pendientes
 
 - [x] Configurar el MikroTik hEX S con la red del lab `10.10.10.0/24`.
 - [x] Conectar el cable del ISP a `ether1` y verificar Internet a través del hEX S.
 - [x] Mover Proxmox a `10.10.10.10`.
-- [ ] **Firewall del hEX S** y demás pendientes de seguridad.
+- [x] Firewall del hEX S y administración solo por cable.
+- [ ] hEX S: DNS para clientes, lease de 1 día, puertos sin uso, usuario propio en lugar de `admin`.
 - [ ] docker-host con IP fija `10.10.10.20`, port forwarding de Uptime Kuma y actualizar los monitores.
 - [ ] Zabbix.
