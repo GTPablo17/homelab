@@ -234,8 +234,24 @@ Uptime Kuma solo responde "¿está arriba o caído?". Para CPU, RAM, ancho de ba
 herramientas. Plan: aprenderlas **una a la vez y documentadas**: Zabbix (principal) → Grafana → Prometheus →
 LibreNMS → ntopng.
 
+### MikroTik hEX S: red del lab
+
+Configuré el hEX S con la red del lab **`10.10.10.0/24`**: bridge LAN (`ether2`–`ether5`, `sfp1`), servidor DHCP
+(pool `.100`–`.199`, lease 1 día), DNS, WAN por DHCP en `ether1`, NAT y firewall básico.
+Detalle y configuración en [mikrotik/](../mikrotik/README.md).
+
+- **Decisión:** descarté la red `172.17.22.0/24` porque está dentro de `172.17.0.0/16`, la red por defecto de Docker
+  (`docker0`); los clientes de esa red podrían no llegar a algunos contenedores.
+- **Problema 1:** el router traía un bridge de fábrica que incluía `ether1` (WAN), y el firewall y el NAT no podían
+  usar ese puerto. Lo eliminé y dejé `ether1` sola.
+- **Problema 2:** mi PC no recibía IP del router por la **Conexión compartida** de Windows. La desactivé.
+- **Problema 3:** la PC recibió IP pero sin gateway, porque la pidió antes de crear la pieza *Network* del DHCP.
+  Se resolvió con `ipconfig /release` y `/renew`.
+- **Verificado:** la PC recibe `10.10.10.199`, gateway y DNS `10.10.10.1`, y hace ping al router.
+
 ### Pendientes
 
-- [ ] Configurar el MikroTik hEX S con la red del lab `10.10.10.0/24`.
+- [x] Configurar el MikroTik hEX S con la red del lab `10.10.10.0/24`.
+- [ ] Conectar el cable del ISP a `ether1` y verificar Internet a través del hEX S.
 - [ ] Mover Proxmox (`10.10.10.10`) y docker-host (`10.10.10.20`) a la red del lab y actualizar los monitores.
 - [ ] Zabbix.
