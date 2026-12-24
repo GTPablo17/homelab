@@ -1,7 +1,7 @@
 # 02 – VM docker-host: creación e instalación de Debian 13
 
 - **Fecha:** 2026-12-23
-- **Estado:** En progreso (VM creada; instalación de Debian en curso)
+- **Estado:** Completado
 
 ## Objetivo
 
@@ -55,20 +55,24 @@ En Proxmox: **Create VM**.
 
 ## Verificación
 
-_Pendiente: completar cuando termine la instalación._
-
-- [ ] La VM arranca y permite iniciar sesión con el usuario creado.
-- [ ] `ip -br a` muestra una IP de la red `192.168.0.0/24`.
-- [ ] `ping -c 3 google.com` responde.
-- [ ] `sudo apt update` funciona.
+- [x] La VM arranca en modo texto y permite iniciar sesión con el usuario creado.
+- [x] `ip -br a` muestra una IP de la red `192.168.0.0/24` en `ens18` (asignada por DHCP).
+- [x] `ping -c 3 google.com` responde.
+- [x] `sudo apt update` funciona y el sistema está al día (`sudo apt full-upgrade`).
+- [x] No hay escritorio instalado: `dpkg -l | grep -E "gnome-shell|gdm3|xserver-xorg-core"` no devuelve nada.
+- [x] Arranque en modo servidor: `sudo systemctl set-default multi-user.target`.
+- [x] `qemu-guest-agent` instalado y activo; Proxmox muestra la IP de la VM en *Summary*.
 
 ## Problemas encontrados
 
+- El instalador volvió al **menú principal** en el paso "Configure the package manager". No era un error grave:
+  se eligió ese paso otra vez con *Continue* y se configuró el mirror `deb.debian.org`.
+- `systemctl get-default` mostró `graphical.target` aunque no había escritorio: en Debian es el valor por defecto.
+  La prueba correcta es buscar los paquetes del escritorio con `dpkg -l`.
 - Al crear la VM, la memoria quedó por error en `122288` MiB (~119 GB, más que la RAM física).
   Se corrigió a `12288` antes de confirmar. **Lección:** revisar el resumen (*Confirm*) antes de crear.
 
 ## Próximos pasos
 
-- Instalar `qemu-guest-agent`.
-- Asignar una IP fija a la VM (fuera del rango DHCP del router).
-- Instalar Docker y Docker Compose.
+- Asignar una IP fija a la VM (`10.10.10.20` en la red del lab).
+- Instalar Docker y Docker Compose → [03 – Docker](03-docker.md).
