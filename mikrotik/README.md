@@ -1,8 +1,8 @@
 # MikroTik hEX S – router del homelab
 
 - **Fecha:** 2026-12-24
-- **Estado:** Funcionando (LAN, DHCP, WAN, NAT y port forwarding verificados). ⚠️ Pendiente: firewall y
-  otros ajustes de seguridad (ver [Pendientes de seguridad](#pendientes-de-seguridad))
+- **Estado:** Funcionando (LAN, DHCP, WAN, NAT y port forwarding verificados). Firewall y
+  administración solo por cable aplicados. Quedan ajustes menores (ver [Pendientes de seguridad](#pendientes-de-seguridad))
 - **Equipo:** MikroTik hEX S (RB760iGS), RouterOS 6.49.17
 - **Configuración actual:** [`hex-s.rsc`](hex-s.rsc) (tomada de `/export` el 2026-12-24, sin datos sensibles)
 
@@ -120,19 +120,9 @@ Solo se acepta desde la red de la casa (`192.168.0.0/24`) y solo el puerto elegi
 
 Decisión documentada en [ADR 0002](../docs/decisiones/0002-acceso-al-lab-desde-la-casa.md).
 
-## Pendientes de seguridad
+## Seguridad
 
-Al comparar el `/export` final con lo planeado aparecieron estas diferencias. **Todavía no están aplicadas:**
-
-| # | Pendiente | Riesgo hoy |
-|---|---|---|
-| 1 | **No hay reglas de firewall** (`/ip firewall filter` vacío) | El router acepta conexiones a sí mismo (Winbox, DNS, etc.) desde la red de la casa |
-| 2 | DNS sin **Allow Remote Requests** | Los clientes reciben `10.10.10.1` como DNS pero el router no responde; activarlo solo después del punto 1 |
-| 3 | Lease del DHCP en 10 min (por defecto) | Bajo: más renovaciones de las necesarias |
-| 4 | `ether2`, `ether5`, `sfp1` activos | Bajo: no tienen IP ni bridge |
-| 5 | Contraseña de `admin` / usuario propio | Alto si `admin` no tiene contraseña |
-
-Firewall planeado (reglas en orden; los `drop` al final):
+### Firewall
 
 ```routeros
 /ip firewall filter
@@ -148,7 +138,44 @@ add chain=forward action=drop connection-state=new connection-nat-state=!dstnat 
 
 - `input` = tráfico hacia el router mismo; `forward` = tráfico que pasa a través del router.
 - `connection-nat-state=!dstnat`: bloquea lo nuevo que entra por `ether1` **excepto** lo que tiene port forwarding.
-- Aplicar con **Safe Mode** activado en Winbox: si una regla corta el acceso, el router deshace los cambios.
+  Por eso Proxmox sigue accesible desde el WiFi de la casa.
+
+### Administración solo por cable
+
+El router tiene 3 "puertas" de administración, y cada una se cierra por separado:
+
+| Puerta | Cómo se entra | Qué la cierra |
+|---|---|---|
+| Por **IP** | Winbox o web a la IP del router | Firewall `input`: solo acepta desde `DHCPbridge` |
+| Por **MAC** | Winbox → *Neighbors* → MAC | `/tool mac-server` y `mac-winbox` con `allowed-interface-list=LAN` |
+| **Descubrimiento** | El router aparece en *Neighbors* | `/ip neighbor discovery-settings` con `discover-interface-list=LAN` |
+
+```routeros
+/interface list add name=LAN
+/interface list member add list=LAN interface=DHCPbridge
+/tool mac-server set allowed-interface-list=LAN
+/tool mac-server mac-winbox set allowed-interface-list=LAN
+/ip neighbor discovery-settings set discover-interface-list=LAN
+```
+
+**¿Por qué el firewall no bastaba?** MAC-Winbox funciona en **capa 2** (Ethernet), antes de IP, así que las reglas
+de `/ip firewall` no lo ven. Desde el WiFi de la casa (misma red física que `ether1`) se podía entrar al router por
+MAC aunque existiera el firewall.
+
+Resultado: el router solo se administra conectado **por cable** a `ether3`/`ether4`. Desde el WiFi de la casa no
+aparece en *Neighbors* ni acepta conexiones, pero Proxmox sigue accesible por port forwarding.
+
+### Pendientes de seguridad
+
+| # | Pendiente | Estado |
+|---|---|---|
+| 1 | Firewall | ✅ Aplicado |
+| 2 | Contraseña de `admin` | ✅ Aplicada |
+| 3 | Administración solo desde la LAN (MAC y descubrimiento) | ✅ Aplicado y probado |
+| 4 | DNS con **Allow Remote Requests** (para usar `10.10.10.1` como DNS) | Por confirmar |
+| 5 | Lease del DHCP en 1 día | Por confirmar |
+| 6 | Desactivar `ether2`, `ether5`, `sfp1` | Por confirmar |
+| 7 | Usuario propio (grupo `full`) y desactivar `admin` | Pendiente (recomendado: los ataques prueban siempre `admin`) |
 
 ## Verificación
 
@@ -158,6 +185,8 @@ add chain=forward action=drop connection-state=new connection-nat-state=!dstnat 
 - [x] WAN en estado `bound` con IP del router del ISP.
 - [x] `ping 8.8.8.8 src-address=10.10.10.1` responde: el NAT funciona para la red del lab.
 - [x] Proxmox (`10.10.10.10`, en `ether3`) accesible desde el WiFi de la casa por port forwarding.
+- [x] Desde el WiFi de la casa el router no aparece en *Neighbors* y no acepta Winbox por MAC ni por IP.
+- [x] Por cable (`ether4`) el router aparece y acepta la conexión.
 
 ## Problemas encontrados
 
@@ -166,6 +195,7 @@ add chain=forward action=drop connection-state=new connection-nat-state=!dstnat 
 | Avisos `in/out-interface matcher not possible when interface (ether1) is slave` en el firewall y el NAT | El router traía un bridge de fábrica (`bridgeLocal`) que incluía `ether1`. Un puerto dentro de un bridge no se puede usar en reglas por nombre | Se eliminó `bridgeLocal` y se dejó `ether1` sola como WAN; en la LAN quedaron solo `ether3` y `ether4` |
 | El DHCP client estaba en `bridgeLocal` y no en `ether1` | Configuración de fábrica | Se borró y se creó uno nuevo en `ether1` |
 | La red del lab no salía a Internet, aunque el router sí (`ping 8.8.8.8` OK, `ping 8.8.8.8 src-address=10.10.10.1` sin respuesta) | La primera limpieza no se había aplicado completa: `ether1` seguía en `bridgeLocal`, y la regla de NAT con `out-interface=ether1` estaba **inválida** (flag `I`) | Se verificó con `/interface bridge port print`, se eliminó de verdad `bridgeLocal` y se **recreó** la regla de NAT con `out-interface=ether1` |
+| Desde el WiFi de la casa se entraba al router por MAC-Winbox, y `admin` no tenía contraseña | MAC-Winbox trabaja en capa 2 y no lo filtra el firewall de IP; el WiFi y `ether1` están en la misma red física | Contraseña en `admin`; MAC-server, MAC-Winbox y descubrimiento limitados a la lista `LAN` |
 | La PC no recibía IP del router (tenía `192.168.137.1` y `192.168.100.50`) | **Conexión compartida (ICS)** de Windows activa en el WiFi, y una IP de respaldo en "Configuración alternativa" | Se desactivó el uso compartido; el adaptador quedó en DHCP |
 | La PC recibió IP pero sin puerta de enlace | Obtuvo la IP antes de crear la pieza **Network** del DHCP; el préstamo dura 1 día y Windows no volvió a preguntar | `ipconfig /release` + `ipconfig /renew` |
 
@@ -178,6 +208,10 @@ add chain=forward action=drop connection-state=new connection-nat-state=!dstnat 
   hay que recrearla. Quitar `out-interface` del NAT "funciona", pero enmascara todo el tráfico (también entre
   redes internas o VLANs futuras); la solución correcta es arreglar la interfaz.
 - Probar con `src-address` separa "el router tiene Internet" de "la red del lab tiene Internet".
+- El firewall de IP no cubre todo: el acceso por MAC (capa 2) se limita aparte.
+- Las reglas nuevas afectan a las conexiones **nuevas**: la sesión de Winbox ya abierta siguió viva; la prueba real
+  es cerrar y volver a conectar.
+- Usar **Safe Mode** al tocar firewall o accesos: si una regla corta la conexión, el router la deshace.
 
 ## Respaldo
 
@@ -190,7 +224,7 @@ el `software id` y las direcciones MAC.
 
 ## Próximos pasos
 
-- Aplicar los [pendientes de seguridad](#pendientes-de-seguridad), empezando por el firewall.
+- Completar los [pendientes de seguridad](#pendientes-de-seguridad) restantes.
 - IP fija para docker-host (`10.10.10.20`) y port forwarding de Uptime Kuma.
 - Fijar la IP WAN del hEX S (reserva DHCP en el router del ISP o IP fija fuera de su rango DHCP).
 - Cambiar la contraseña de `admin` o crear un usuario propio y desactivar `admin`.

@@ -6,7 +6,7 @@
 # ether3, ether4 -> LAN (bridge "DHCPbridge", 10.10.10.0/24)
 # ether2, ether5, sfp1 -> sin uso
 #
-# Configuración tal como quedó el 2026-12-24 (tomada de /export).
+# Configuración del 2026-12-24 (base: /export + cambios de seguridad aplicados ese día).
 # Sin datos sensibles: número de serie, software id, MAC y contraseñas NO se incluyen.
 # Pendientes de seguridad: ver la sección "Pendientes" al final y el README.
 # =============================================================================
@@ -17,6 +17,12 @@ add name=DHCPbridge
 /interface bridge port
 add bridge=DHCPbridge interface=ether3 comment="Proxmox"
 add bridge=DHCPbridge interface=ether4 comment="PC de administracion"
+
+# --- Lista de interfaces LAN (se usa para limitar la administración) ---
+/interface list
+add name=LAN
+/interface list member
+add list=LAN interface=DHCPbridge
 
 # --- IP del router en la LAN (gateway de la red del lab) ---
 /ip address
@@ -41,6 +47,21 @@ add address=10.10.10.0/24 dns-server=10.10.10.1 gateway=10.10.10.1
 /ip dns
 set servers=1.1.1.1,8.8.8.8
 
+# --- Firewall ---
+# input   = tráfico hacia el router mismo (Winbox, DNS, ping)
+# forward = tráfico que pasa a través del router
+# El orden importa: se evalúa de arriba hacia abajo; los drop van al final.
+/ip firewall filter
+add chain=input action=accept connection-state=established,related,untracked comment="aceptar respuestas"
+add chain=input action=drop connection-state=invalid comment="descartar invalidos"
+add chain=input action=accept protocol=icmp comment="permitir ping"
+add chain=input action=accept in-interface=DHCPbridge comment="permitir gestion y DNS desde la LAN"
+add chain=input action=drop comment="bloquear todo lo demas hacia el router"
+add chain=forward action=accept connection-state=established,related,untracked comment="aceptar respuestas"
+add chain=forward action=drop connection-state=invalid comment="descartar invalidos"
+# !dstnat: lo que tenga port forwarding (dst-nat) SI puede entrar desde la WAN
+add chain=forward action=drop connection-state=new connection-nat-state=!dstnat in-interface=ether1 comment="bloquear conexiones nuevas desde WAN"
+
 # --- NAT ---
 /ip firewall nat
 # src-nat: la LAN sale a Internet con la IP WAN del router
@@ -50,16 +71,24 @@ add action=dst-nat chain=dstnat comment="Acceso Proxmox desde la red Tigo" dst-p
     in-interface=ether1 protocol=tcp src-address=192.168.0.0/24 to-addresses=10.10.10.10 \
     to-ports=8006
 
+# --- Administración solo desde la LAN (capa 2) ---
+# El firewall de IP no filtra MAC-Winbox: se limita aparte.
+/tool mac-server
+set allowed-interface-list=LAN
+/tool mac-server mac-winbox
+set allowed-interface-list=LAN
+/ip neighbor discovery-settings
+set discover-interface-list=LAN
+
 # --- Reloj ---
 /system clock
 set time-zone-name=America/Costa_Rica
 
 # =============================================================================
-# PENDIENTES (todavía NO aplicados en el router)
+# PENDIENTES (verificar con /export)
 # =============================================================================
-# 1. Firewall: hoy no hay reglas en /ip firewall filter (el router está sin protección).
-# 2. DNS: falta allow-remote-requests=yes (los clientes no pueden usar 10.10.10.1 como DNS).
-#    Al activarlo, el firewall del punto 1 es obligatorio para no exponer el DNS hacia la WAN.
-# 3. DHCP: lease-time en el valor por defecto (10 min); se planeó 1 día.
-# 4. Puertos sin uso (ether2, ether5, sfp1) todavía activos; se planeó desactivarlos.
-# 5. Contraseña de admin / usuario propio.
+# 1. DNS: allow-remote-requests=yes (para que los clientes usen 10.10.10.1 como DNS).
+# 2. DHCP: lease-time=1d (hoy en el valor por defecto, 10 min).
+# 3. Desactivar puertos sin uso: /interface disable ether2,ether5,sfp1
+# 4. Usuario propio con grupo full y desactivar "admin".
+# Hecho: contraseña de admin, firewall, administración solo desde la LAN.
