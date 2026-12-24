@@ -118,8 +118,82 @@ Con el límite de 8 GB quedan unos 46 GB para las VMs y los contenedores.
 **Decisión:** no hice la prueba SMART larga. Lo compenso con el *scrub* mensual de ZFS, que Proxmox ya trae
 programado: revisa todos los datos y repara lo que encuentre dañado usando la redundancia del RAIDZ1.
 
+### Datasets ZFS
+
+Creé dos datasets dentro del pool `tank`, cada uno con sus propias reglas:
+
+```bash
+zfs create -o recordsize=1M tank/media   # bloques de 1 MB, ideal para videos grandes
+zfs create tank/backups
+zfs set quota=1T tank/backups            # los backups nunca pueden pasar de 1 TB
+zfs list
+```
+
+| Dataset | Uso | Reglas |
+|---|---|---|
+| `tank/media` | Películas y series (Jellyfin) | `recordsize=1M` |
+| `tank/backups` | Respaldos de Proxmox | `quota=1T` |
+
+- `tank/backups` lo registré en Proxmox (**Datacenter → Storage → Add → Directory**, contenido *Backup*)
+  porque Proxmox guarda ahí los respaldos.
+- `tank/media` **no** se registra en Proxmox: lo usará una aplicación (Jellyfin), no Proxmox.
+- Ambos heredan la compresión lz4 del pool.
+
+---
+
+## 2026-12-23
+
+### Red: el servidor pasa del WiFi al cable
+
+Conecté el cable Ethernet al puerto `nic0` y moví la IP de gestión del WiFi al puente `vmbr0`.
+
+- **Antes:** `wlan0` (WiFi) con `192.168.0.200` y el gateway; `vmbr0` con `192.168.100.2` (otra red).
+- **Decisión:** usar en `vmbr0` la **misma IP** que tenía el WiFi (`192.168.0.200`), porque ya estaba registrada
+  en `/etc/hosts` y no chocaba con otros equipos. La primera opción, `192.168.0.10`, respondió a un `ping`:
+  ya la usaba otro equipo de la casa.
+
+```bash
+cp /etc/network/interfaces /etc/network/interfaces.bak   # respaldo antes de tocar nada
+nano /etc/network/interfaces
+```
+
+Configuración final de `vmbr0` (y el bloque del WiFi comentado con `#`):
+
+```
+auto vmbr0
+iface vmbr0 inet static
+        address 192.168.0.200/24
+        gateway 192.168.0.1
+        bridge-ports nic0
+        bridge-stp off
+        bridge-fd 0
+```
+
+Después del reinicio, el WiFi seguía conectado por **IPv6**, así que lo apagué por completo:
+
+```bash
+systemctl disable --now wpa_supplicant   # servicio que mantiene la conexión WiFi
+ip link set wlan0 down
+ip -br a                                 # vmbr0 UP con 192.168.0.200, wlan0 DOWN
+ping -c 3 google.com                     # sale por cable (IPv4)
+```
+
+- **Problema:** en la primera edición solo comenté una de las cinco líneas del WiFi. Las líneas sin comentar
+  habrían quedado "pegadas" al bloque de `vmbr0` (IP y gateway duplicados) y la red podía no levantar.
+  Lo detecté revisando el archivo con `cat` **antes** de reiniciar.
+- **Lecciones aprendidas:**
+  - Siempre hacer respaldo (`.bak`) y revisar el archivo antes de reiniciar.
+  - Verificar **por dónde** sale el tráfico: aunque quité la IPv4 del WiFi, seguía saliendo por IPv6.
+
+### VM docker-host
+
+Creé la VM 100 `docker-host` (4 CPUs, 12 GB de RAM, 64 GB en `local-lvm`, red `vmbr0`) e inicié la instalación
+de Debian 13. Detalle completo en [docs/proxmox/02-vm-docker-host.md](proxmox/02-vm-docker-host.md).
+
 ### Pendientes
 
-- [ ] Conectar el servidor por cable Ethernet y configurar `vmbr0`.
+- [x] Conectar el servidor por cable Ethernet y configurar `vmbr0`.
+- [ ] Terminar la instalación de Debian en docker-host y verificarla.
+- [ ] Asignar IP fija a docker-host (revisar antes el rango DHCP del router).
+- [ ] Instalar Docker.
 - [ ] Crear el primer LXC (Debian 13).
-- [ ] Crear la VM docker-host.
