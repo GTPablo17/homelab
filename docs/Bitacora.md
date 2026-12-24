@@ -190,10 +190,21 @@ ping -c 3 google.com                     # sale por cable (IPv4)
 Creé la VM 100 `docker-host` (4 CPUs, 12 GB de RAM, 64 GB en `local-lvm`, red `vmbr0`) e inicié la instalación
 de Debian 13. Detalle completo en [docs/proxmox/02-vm-docker-host.md](proxmox/02-vm-docker-host.md).
 
+- Debian instalado sin escritorio, usuario con `sudo` (root sin contraseña) y `qemu-guest-agent` activo.
+- Recibió por DHCP una IP de la red de la casa (`192.168.0.0/24`).
+- Administración por **SSH** desde Windows, porque la consola de Proxmox (noVNC) no deja pegar comandos.
+
+### Docker
+
+Instalé Docker Engine y Docker Compose desde el **repositorio oficial de Docker** (no el paquete `docker.io`
+de Debian, que trae versiones más viejas). Probé con `docker run hello-world` ✅.
+Detalle en [docs/proxmox/03-docker.md](proxmox/03-docker.md).
+
 ### Pendientes
 
 - [x] Conectar el servidor por cable Ethernet y configurar `vmbr0`.
-- [ ] Terminar la instalación de Debian en docker-host y verificarla.
-- [ ] Asignar IP fija a docker-host (revisar antes el rango DHCP del router).
-- [ ] Instalar Docker.
-- [ ] Crear el primer LXC (Debian 13).
+- [x] Terminar la instalación de Debian en docker-host y verificarla.
+- [x] Instalar Docker.
+- [ ] Configurar el MikroTik hEX S con la red del lab `10.10.10.0/24`.
+- [ ] Mover Proxmox (`10.10.10.10`) y docker-host (`10.10.10.20`) a la red del lab.
+- [ ] Primer stack con Docker Compose (Uptime Kuma).
