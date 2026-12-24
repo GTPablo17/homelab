@@ -1,33 +1,31 @@
 # =============================================================================
-# MikroTik hEX S (RB760iGS) - RouterOS 6.49
+# MikroTik hEX S (RB760iGS) - RouterOS 6.49.17
 # Router del homelab: red del lab 10.10.10.0/24 detrás del router del ISP
 #
-# ether1        -> WAN (router del ISP, recibe IP por DHCP)
-# ether2-5,sfp1 -> LAN (bridge "DHCPbridge", 10.10.10.0/24)
+# ether1         -> WAN (router del ISP, recibe IP por DHCP)
+# ether3, ether4 -> LAN (bridge "DHCPbridge", 10.10.10.0/24)
+# ether2, ether5, sfp1 -> sin uso
 #
-# Sin datos sensibles: número de serie, MAC y contraseñas NO se incluyen.
-# Aplicar en un equipo limpio: pegar en Winbox -> New Terminal.
+# Configuración tal como quedó el 2026-12-24 (tomada de /export).
+# Sin datos sensibles: número de serie, software id, MAC y contraseñas NO se incluyen.
+# Pendientes de seguridad: ver la sección "Pendientes" al final y el README.
 # =============================================================================
 
-# --- LAN: bridge con los puertos ether2-5 y sfp1 ---
+# --- LAN: bridge con los puertos ether3 y ether4 ---
 /interface bridge
-add name=DHCPbridge comment="LAN del homelab"
+add name=DHCPbridge
 /interface bridge port
-add bridge=DHCPbridge interface=ether2 comment="Proxmox"
-add bridge=DHCPbridge interface=ether3 comment="PC de administracion"
-add bridge=DHCPbridge interface=ether4
-add bridge=DHCPbridge interface=ether5
-add bridge=DHCPbridge interface=sfp1
+add bridge=DHCPbridge interface=ether3 comment="Proxmox"
+add bridge=DHCPbridge interface=ether4 comment="PC de administracion"
 
 # --- IP del router en la LAN (gateway de la red del lab) ---
 /ip address
-add address=10.10.10.1/24 interface=DHCPbridge comment="Gateway del lab"
+add address=10.10.10.1/24 interface=DHCPbridge network=10.10.10.0
 
 # --- WAN: pedir IP al router del ISP ---
 # use-peer-dns=no: se usan DNS propios, no el del ISP
-# add-default-route=yes: crea la ruta por defecto hacia Internet
 /ip dhcp-client
-add interface=ether1 disabled=no use-peer-dns=no add-default-route=yes comment="WAN"
+add disabled=no interface=ether1 use-peer-dns=no
 
 # --- DHCP para la LAN ---
 # .2 - .99   : reservado para IPs fijas (Proxmox .10, docker-host .20, ...)
@@ -35,29 +33,33 @@ add interface=ether1 disabled=no use-peer-dns=no add-default-route=yes comment="
 /ip pool
 add name=poolDHCP ranges=10.10.10.100-10.10.10.199
 /ip dhcp-server
-add name=dhcp-lab interface=DHCPbridge address-pool=poolDHCP lease-time=1d disabled=no
+add address-pool=poolDHCP disabled=no interface=DHCPbridge name=dhcp-lab
 /ip dhcp-server network
-add address=10.10.10.0/24 gateway=10.10.10.1 dns-server=10.10.10.1 comment="Datos que reciben los clientes"
+add address=10.10.10.0/24 dns-server=10.10.10.1 gateway=10.10.10.1
 
-# --- DNS: el router resuelve nombres para la LAN ---
-# Más adelante el DNS de la LAN será AdGuard Home (10.10.10.30)
+# --- DNS del router ---
 /ip dns
-set servers=1.1.1.1,8.8.8.8 allow-remote-requests=yes
+set servers=1.1.1.1,8.8.8.8
 
-# --- Firewall ---
-# input   = tráfico hacia el router mismo (Winbox, DNS, ping)
-# forward = tráfico que pasa a través del router
-# El orden importa: se evalúa de arriba hacia abajo; los drop van al final.
-/ip firewall filter
-add chain=input action=accept connection-state=established,related,untracked comment="aceptar respuestas"
-add chain=input action=drop connection-state=invalid comment="descartar invalidos"
-add chain=input action=accept protocol=icmp comment="permitir ping"
-add chain=input action=accept in-interface=DHCPbridge comment="permitir gestion y DNS desde la LAN"
-add chain=input action=drop comment="bloquear todo lo demas hacia el router (incluye DNS desde WAN)"
-add chain=forward action=accept connection-state=established,related,untracked comment="aceptar respuestas"
-add chain=forward action=drop connection-state=invalid comment="descartar invalidos"
-add chain=forward action=drop connection-state=new connection-nat-state=!dstnat in-interface=ether1 comment="bloquear conexiones nuevas desde WAN"
-
-# --- NAT: la LAN sale a Internet con la IP WAN del router ---
+# --- NAT ---
 /ip firewall nat
-add chain=srcnat action=masquerade out-interface=ether1 comment="NAT LAN -> WAN"
+# src-nat: la LAN sale a Internet con la IP WAN del router
+add action=masquerade chain=srcnat comment="NAT LAN 10.10.10.0/24" out-interface=ether1
+# dst-nat (port forwarding): desde la red de la casa se entra a Proxmox por https://<IP-WAN>:8006
+add action=dst-nat chain=dstnat comment="Acceso Proxmox desde la red Tigo" dst-port=8006 \
+    in-interface=ether1 protocol=tcp src-address=192.168.0.0/24 to-addresses=10.10.10.10 \
+    to-ports=8006
+
+# --- Reloj ---
+/system clock
+set time-zone-name=America/Costa_Rica
+
+# =============================================================================
+# PENDIENTES (todavía NO aplicados en el router)
+# =============================================================================
+# 1. Firewall: hoy no hay reglas en /ip firewall filter (el router está sin protección).
+# 2. DNS: falta allow-remote-requests=yes (los clientes no pueden usar 10.10.10.1 como DNS).
+#    Al activarlo, el firewall del punto 1 es obligatorio para no exponer el DNS hacia la WAN.
+# 3. DHCP: lease-time en el valor por defecto (10 min); se planeó 1 día.
+# 4. Puertos sin uso (ether2, ether5, sfp1) todavía activos; se planeó desactivarlos.
+# 5. Contraseña de admin / usuario propio.
