@@ -207,4 +207,35 @@ Detalle en [docs/proxmox/03-docker.md](proxmox/03-docker.md).
 - [x] Instalar Docker.
 - [ ] Configurar el MikroTik hEX S con la red del lab `10.10.10.0/24`.
 - [ ] Mover Proxmox (`10.10.10.10`) y docker-host (`10.10.10.20`) a la red del lab.
-- [ ] Primer stack con Docker Compose (Uptime Kuma).
+- [x] Primer stack con Docker Compose (Uptime Kuma).
+
+---
+
+## 2026-12-24
+
+### Uptime Kuma: primer servicio con Docker Compose
+
+- Levanté **Uptime Kuma 2** en docker-host con un `compose.yaml` en `/opt/stacks/uptime-kuma/`
+  (puerto `3001`, datos en un volumen `./data`, base de datos SQLite).
+- Creé 3 monitores que revisan cada minuto: **Proxmox** (HTTPS, ignorando el certificado autofirmado),
+  **Router Tigo** (ping) e **Internet** (ping a `8.8.8.8`). Los tres en verde ✅.
+- Configuré **alertas a Telegram** con un bot propio creado con @BotFather.
+- **Problema:** el segundo *Test* de Telegram falló con `connect ECONNREFUSED ::1:80`. Uptime Kuma intentaba
+  conectarse a sí mismo porque el campo "URL del servidor" quedó vacío o inválido. Lo resolví escribiendo
+  `https://api.telegram.org` en ese campo.
+- **Lección aprendida:** un mensaje de error se lee por partes: `ECONNREFUSED` (nadie respondió), `::1` (localhost),
+  `:80` (HTTP). Así se ve que el problema era el destino y no Telegram.
+
+Detalle completo en [docker-compose/uptime-kuma](../docker-compose/uptime-kuma/README.md).
+
+### Decisión: plan de monitoreo
+
+Uptime Kuma solo responde "¿está arriba o caído?". Para CPU, RAM, ancho de banda y tráfico se necesitan otras
+herramientas. Plan: aprenderlas **una a la vez y documentadas**: Zabbix (principal) → Grafana → Prometheus →
+LibreNMS → ntopng.
+
+### Pendientes
+
+- [ ] Configurar el MikroTik hEX S con la red del lab `10.10.10.0/24`.
+- [ ] Mover Proxmox (`10.10.10.10`) y docker-host (`10.10.10.20`) a la red del lab y actualizar los monitores.
+- [ ] Zabbix.
