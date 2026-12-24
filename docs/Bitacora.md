@@ -249,9 +249,45 @@ Detalle y configuración en [mikrotik/](../mikrotik/README.md).
   Se resolvió con `ipconfig /release` y `/renew`.
 - **Verificado:** la PC recibe `10.10.10.199`, gateway y DNS `10.10.10.1`, y hace ping al router.
 
+### Migración de Proxmox a la red del lab
+
+- Preparé la nueva red de Proxmox **sin aplicarla**: respaldos (`interfaces.bak-tigo`, `hosts.bak-tigo`), y en
+  `/etc/network/interfaces` y `/etc/hosts` cambié `192.168.0.200` por **`10.10.10.10`** (gateway `10.10.10.1`).
+- `reboot` y, mientras reiniciaba, cambié los cables: router del ISP → `ether1` del hEX S, y servidor → puerto LAN
+  del hEX S.
+- El hEX S recibió IP del router del ISP por `ether1` ✅ y Proxmox quedó en `10.10.10.10` ✅.
+
+### Problema: el router tenía Internet, pero la red del lab no
+
+```routeros
+ping 8.8.8.8                          # responde: la WAN funciona
+ping 8.8.8.8 src-address=10.10.10.1   # timeout: la LAN no sale
+```
+
+- **Causa:** la limpieza anterior no se había aplicado completa. `ether1` seguía dentro del bridge de fábrica
+  `bridgeLocal`, y la regla de NAT con `out-interface=ether1` estaba **inválida** (flag `I`).
+- **Solución:** con `/interface bridge port print` vi el estado real, eliminé `bridgeLocal`, moví el DHCP client a
+  `ether1` y recreé la regla de NAT. En la LAN dejé solo `ether3` y `ether4`.
+- **Lección:** una regla creada sobre una interfaz que estaba dentro de un bridge no se reactiva sola. Quitar
+  `out-interface` del NAT "funcionaba", pero enmascara todo el tráfico; lo correcto era arreglar la interfaz.
+
+### Acceso desde el WiFi de la casa: port forwarding
+
+Desde el WiFi de la casa no se ve la red `10.10.10.0/24`. Creé una regla **dst-nat** en el hEX S: lo que llega a
+su IP WAN en el puerto `8006` (solo desde `192.168.0.0/24`) se reenvía a Proxmox `10.10.10.10:8006`.
+Ahora entro a Proxmox desde la laptop o el celular con `https://<IP-WAN-del-hEX>:8006`.
+Decisión en [ADR 0002](decisiones/0002-acceso-al-lab-desde-la-casa.md).
+
+### Revisión final con `/export`
+
+Al comparar la configuración final con lo planeado vi que **faltan las reglas de firewall**, el *Allow Remote
+Requests* del DNS, el lease de 1 día y desactivar los puertos sin uso. Quedan como pendientes de seguridad.
+
 ### Pendientes
 
 - [x] Configurar el MikroTik hEX S con la red del lab `10.10.10.0/24`.
-- [ ] Conectar el cable del ISP a `ether1` y verificar Internet a través del hEX S.
-- [ ] Mover Proxmox (`10.10.10.10`) y docker-host (`10.10.10.20`) a la red del lab y actualizar los monitores.
+- [x] Conectar el cable del ISP a `ether1` y verificar Internet a través del hEX S.
+- [x] Mover Proxmox a `10.10.10.10`.
+- [ ] **Firewall del hEX S** y demás pendientes de seguridad.
+- [ ] docker-host con IP fija `10.10.10.20`, port forwarding de Uptime Kuma y actualizar los monitores.
 - [ ] Zabbix.
