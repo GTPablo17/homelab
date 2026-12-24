@@ -70,6 +70,10 @@ add action=masquerade chain=srcnat comment="NAT LAN 10.10.10.0/24" out-interface
 add action=dst-nat chain=dstnat comment="Acceso Proxmox desde la red Tigo" dst-port=8006 \
     in-interface=ether1 protocol=tcp src-address=192.168.0.0/24 to-addresses=10.10.10.10 \
     to-ports=8006
+# dst-nat: Uptime Kuma desde la red de la casa por http://<IP-WAN>:3001
+add action=dst-nat chain=dstnat comment="Acceso Kuma desde la red Tigo" dst-port=3001 \
+    in-interface=ether1 protocol=tcp src-address=192.168.0.0/24 to-addresses=10.10.10.20 \
+    to-ports=3001
 
 # --- Administración solo desde la LAN (capa 2) ---
 # El firewall de IP no filtra MAC-Winbox: se limita aparte.

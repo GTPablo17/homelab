@@ -114,7 +114,7 @@ Es lo mismo que pasa entre la casa e Internet: desde fuera solo se ve la IP púb
 | Servicio | Puerto | Destino | Estado |
 |---|---|---|---|
 | Proxmox web | `8006` | `10.10.10.10` | ✅ |
-| Uptime Kuma | `3001` | `10.10.10.20` | Pendiente (IP fija de docker-host) |
+| Uptime Kuma | `3001` | `10.10.10.20` | ✅ |
 
 Solo se acepta desde la red de la casa (`192.168.0.0/24`) y solo el puerto elegido.
 
@@ -225,7 +225,6 @@ el `software id` y las direcciones MAC.
 ## Próximos pasos
 
 - Completar los [pendientes de seguridad](#pendientes-de-seguridad) restantes.
-- IP fija para docker-host (`10.10.10.20`) y port forwarding de Uptime Kuma.
 - Fijar la IP WAN del hEX S (reserva DHCP en el router del ISP o IP fija fuera de su rango DHCP).
 - Cambiar la contraseña de `admin` o crear un usuario propio y desactivar `admin`.
 - Configurar NTP (zona horaria ya configurada; falta sincronizar la hora).
