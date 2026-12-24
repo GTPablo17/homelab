@@ -10,7 +10,8 @@ cuando uno se cae (y otra cuando se recupera).
 | Host | VM `docker-host` |
 | Ruta en el servidor | `/opt/stacks/uptime-kuma/` |
 | Imagen | `louislam/uptime-kuma:2` |
-| Puerto | `3001` → `http://<IP-de-docker-host>:3001` |
+| Puerto | `3001` → `http://10.10.10.20:3001` (dentro del lab) |
+| Desde la red de la casa | `http://<IP-WAN-del-hEX>:3001` (port forwarding en el [MikroTik](../../mikrotik/README.md)) |
 | Base de datos | SQLite (dentro de `./data`) |
 | Notificaciones | Telegram (bot propio) |
 
@@ -34,22 +35,26 @@ Primer ingreso por navegador: elegir **SQLite** como base de datos y crear el us
 
 | Monitor | Tipo | Destino | Intervalo | Reintentos | Respuesta promedio |
 |---|---|---|---|---|---|
-| Proxmox | HTTP(s) | `https://<IP-de-proxmox>:8006` | 60 s | 3 | ~35 ms |
+| Proxmox | HTTP(s) | `https://10.10.10.10:8006` | 60 s | 3 | ~35 ms |
+| MikroTik hEX S | Ping | `10.10.10.1` | 60 s | 3 | Por agregar |
 | Router Tigo | Ping | Gateway de la red de la casa | 60 s | 3 | ~2.6 ms |
 | Internet | Ping | `8.8.8.8` (DNS de Google) | 60 s | 3 | ~56 ms |
 
 - **Proxmox:** se activó **"Ignorar errores TLS/SSL"** porque Proxmox usa un certificado autofirmado;
   sin esa opción el monitor aparecería siempre caído. Código esperado: `200-299`.
+- **Kuma usa las IPs reales del lab** (`10.10.10.x`), no la IP WAN del MikroTik: docker-host está en la misma red
+  que Proxmox y le habla directo. Así se mide el servicio, no el port forwarding.
 - **Reintentos = 3:** el servicio solo se marca CAÍDO si falla 3 veces seguidas. Evita falsas alarmas por un
   paquete perdido.
 
-### Cómo leer los 3 monitores juntos
+### Cómo leer los monitores juntos
 
-| Proxmox | Router | Internet | Diagnóstico |
-|---|---|---|---|
-| 🔴 | 🟢 | 🟢 | Problema del **servidor** |
-| 🟢 | 🟢 | 🔴 | Problema del **ISP**: se cayó Internet |
-| 🔴 | 🔴 | 🔴 | Problema de la **red local** (router apagado, cable, corte de luz) |
+| Proxmox | MikroTik | Router Tigo | Internet | Diagnóstico |
+|---|---|---|---|---|
+| 🔴 | 🟢 | 🟢 | 🟢 | Problema del **servidor** |
+| 🟢 | 🟢 | 🟢 | 🔴 | Problema del **ISP**: se cayó Internet |
+| 🟢 | 🟢 | 🔴 | 🔴 | Falla entre el MikroTik y el router de la casa (cable de `ether1`, WAN del MK, router Tigo) |
+| 🔴 | 🔴 | 🔴 | 🔴 | Problema de la **red del lab** (MikroTik apagado, cable, corte de luz) |
 
 ## Notificaciones por Telegram
 
@@ -74,6 +79,7 @@ Primer ingreso por navegador: elegir **SQLite** como base de datos y crear el us
 |---|---|---|
 | No se podía pegar el `compose.yaml` en la consola de Proxmox | La consola noVNC no tiene portapapeles | Conectarse por SSH desde PowerShell |
 | El 2.º *Test* de Telegram falló con `connect ECONNREFUSED ::1:80` | El campo "URL del servidor" quedó con un valor vacío/inválido, y Uptime Kuma intentó conectarse a sí mismo (`::1` = localhost en IPv6, puerto 80) | Escribir explícitamente `https://api.telegram.org` en "URL del servidor" |
+| Tras mover el lab a `10.10.10.0/24`, el monitor de Proxmox quedó en rojo | Seguía apuntando a la IP vieja de Proxmox en la red de la casa | Cambiar la URL a `https://10.10.10.10:8006` |
 
 **Lección:** leer el mensaje de error por partes. `ECONNREFUSED` = nadie respondió; `::1` = la propia máquina;
 `:80` = HTTP. El problema no era Telegram sino el destino de la conexión.
@@ -89,6 +95,5 @@ docker compose pull && docker compose up -d   # actualizar a la última versión
 
 ## Próximos pasos
 
-- Actualizar las IPs de los monitores cuando el lab pase a la red `10.10.10.0/24` (MikroTik hEX S).
 - Agregar monitores para cada servicio nuevo (AdGuard, n8n, Jellyfin…).
 - Página de estado pública interna (*Páginas de estado*).
