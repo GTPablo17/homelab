@@ -360,5 +360,5 @@ printf "nameserver 10.10.10.1\nnameserver 1.1.1.1\n" | sudo tee /etc/resolv.conf
 - [x] docker-host con IP fija `10.10.10.20`.
 - [ ] hEX S: DNS para clientes, lease de 1 día, puertos sin uso, usuario propio en lugar de `admin`.
 - [x] Port forwarding de Uptime Kuma (`3001`) y monitor de Proxmox con la IP nueva.
-- [ ] Monitor del MikroTik (ping `10.10.10.1`) en Uptime Kuma.
+- [x] Monitor del MikroTik (ping `10.10.10.1`) en Uptime Kuma.
 - [ ] Zabbix.
