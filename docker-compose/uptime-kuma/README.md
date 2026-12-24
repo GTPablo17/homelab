@@ -36,7 +36,7 @@ Primer ingreso por navegador: elegir **SQLite** como base de datos y crear el us
 | Monitor | Tipo | Destino | Intervalo | Reintentos | Respuesta promedio |
 |---|---|---|---|---|---|
 | Proxmox | HTTP(s) | `https://10.10.10.10:8006` | 60 s | 3 | ~35 ms |
-| MikroTik hEX S | Ping | `10.10.10.1` | 60 s | 3 | Por agregar |
+| MikroTik hEX S | Ping | `10.10.10.1` | 60 s | 3 | < 1 ms |
 | Router Tigo | Ping | Gateway de la red de la casa | 60 s | 3 | ~2.6 ms |
 | Internet | Ping | `8.8.8.8` (DNS de Google) | 60 s | 3 | ~56 ms |
 
