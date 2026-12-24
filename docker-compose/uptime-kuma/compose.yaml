@@ -1,0 +1,19 @@
+# Uptime Kuma: monitoreo de disponibilidad (avisa cuando un servicio se cae)
+# Ubicación en docker-host: /opt/stacks/uptime-kuma/compose.yaml
+# Levantar:  docker compose up -d
+# Panel web: http://<IP-de-docker-host>:3001
+
+services:                          # Lista de contenedores de este stack (aquí solo uno)
+  uptime-kuma:                     # Nombre del servicio dentro de Compose
+    image: louislam/uptime-kuma:2  # Imagen de Docker Hub; el tag ":2" fija la versión mayor 2
+                                   # para que una actualización grande no rompa nada sin aviso
+    container_name: uptime-kuma    # Nombre fijo del contenedor (más fácil de reconocer en "docker ps")
+    restart: unless-stopped        # Arranca solo si la VM se reinicia o el contenedor falla,
+                                   # excepto si yo lo detuve a propósito
+    ports:
+      - "3001:3001"                # "puerto de la VM : puerto del contenedor"
+                                   # lo que llega al 3001 de la VM entra al 3001 del contenedor
+    volumes:
+      - ./data:/app/data           # "carpeta de la VM : carpeta del contenedor"
+                                   # los datos (monitores, usuarios, historial) se guardan fuera
+                                   # del contenedor, así sobreviven si se borra o actualiza
