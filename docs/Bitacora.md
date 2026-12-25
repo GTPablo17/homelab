@@ -351,6 +351,44 @@ printf "nameserver 10.10.10.1\nnameserver 1.1.1.1\n" | sudo tee /etc/resolv.conf
     dst-port=3001 action=dst-nat to-addresses=10.10.10.20 to-ports=3001 comment="Acceso Kuma desde la red Tigo"
 ```
 
+### Zabbix 8.0 en su propio LXC
+
+Guía completa: [`zabbix/README.md`](../zabbix/README.md).
+
+- Decidí instalar Zabbix en un **LXC propio** (CT 101, `10.10.10.60`) y no en Docker: un monitor no debe vivir dentro
+  de lo que monitorea. Versión **8.0 LTS**, que tiene paquetes oficiales para Debian 13.
+- Fue mi primer LXC. Problemas típicos de plantilla mínima: SSH no deja entrar como root (entré con `pct enter 101`
+  y creé mi usuario con `sudo`), y faltaban los **locales** (el asistente web daba error con `en_US`).
+- Stack: Zabbix Server + **PostgreSQL** + Nginx + PHP 8.4. Web en `http://10.10.10.60:8080`.
+
+### Primera alerta: una falsa alarma de memoria
+
+- Zabbix marcaba el LXC al **93 %** de memoria, pero `free -h` mostraba ~9 %.
+- Comparé `free -h` con `zabbix_agentd -t 'vm.memory.size[total]'`: el agente veía **~54 GB** (la RAM de todo el
+  servidor), no los 4 GB del contenedor.
+- **Causa:** el agente toma el total del kernel (`sysinfo()`), que no está virtualizado en un LXC; el disponible
+  sí sale de `/proc/meminfo`, que LXCFS ajusta al contenedor.
+- **Solución:** mi primer **UserParameter** (`lxc.memory.pused`, lee `/proc/meminfo`), con item y trigger propios,
+  y desactivé el trigger de la plantilla **solo en este host**.
+
+### Hosts agregados a Zabbix
+
+| Host | Cómo | Qué hice en el equipo |
+|---|---|---|
+| MikroTik hEX S | SNMP v2c | Community de solo lectura, permitida solo para `10.10.10.60` |
+| docker-host | Agente 2 + plantilla Docker | Instalé el agente y lo agregué al grupo `docker` |
+| Uptime Kuma | Web scenario (sin agente) | Nada: Zabbix abre la web como un usuario |
+
+- **SNMP:** el primer `snmpwalk` falló por dos cosas: Debian no trae los MIB (usé el OID numérico
+  `1.3.6.1.2.1.1`) y SNMP no estaba activado (*Enabled*). Después respondió `RouterOS RB760iGS`.
+- **docker-host vs. Uptime Kuma:** docker-host dice si el **contenedor** está vivo; el host "Uptime Kuma" dice si
+  el **servicio** responde. Un contenedor puede estar corriendo con la web colgada, por eso uso los dos.
+- **Trigger de Kuma:** `last(/Uptime Kuma/web.test.fail[Web de Uptime Kuma])<>0` → problema si algún paso falla.
+
+**Lecciones:** diagnosticar con evidencia, no adivinando; en un contenedor no todo está virtualizado; en las
+plantillas se desactiva por host en lugar de borrar; siempre hay dos lados (el equipo se deja preguntar y Zabbix
+sabe a quién preguntar).
+
 ### Pendientes
 
 - [x] Configurar el MikroTik hEX S con la red del lab `10.10.10.0/24`.
@@ -361,4 +399,6 @@ printf "nameserver 10.10.10.1\nnameserver 1.1.1.1\n" | sudo tee /etc/resolv.conf
 - [ ] hEX S: DNS para clientes, lease de 1 día, puertos sin uso, usuario propio en lugar de `admin`.
 - [x] Port forwarding de Uptime Kuma (`3001`) y monitor de Proxmox con la IP nueva.
 - [x] Monitor del MikroTik (ping `10.10.10.1`) en Uptime Kuma.
-- [ ] Zabbix.
+- [x] Zabbix: servidor, MikroTik (SNMP), docker-host (Agente 2) y Uptime Kuma (Web scenario).
+- [ ] Zabbix: agente en Proxmox y alertas a Telegram.
+- [ ] ADR 0003: por qué Zabbix en un LXC propio.
