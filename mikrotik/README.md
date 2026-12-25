@@ -177,6 +177,26 @@ aparece en *Neighbors* ni acepta conexiones, pero Proxmox sigue accesible por po
 | 6 | Desactivar `ether2`, `ether5`, `sfp1` | Por confirmar |
 | 7 | Usuario propio (grupo `full`) y desactivar `admin` | Pendiente (recomendado: los ataques prueban siempre `admin`) |
 
+## Monitoreo con SNMP (Zabbix)
+
+SNMP permite que Zabbix lea CPU, memoria, temperatura y tráfico por puerto **sin instalar nada** en el router.
+
+```routeros
+/snmp community add name=<community> addresses=10.10.10.60/32 read-access=yes write-access=no
+/snmp community set [find default=yes] addresses=127.0.0.1/32
+/snmp set enabled=yes contact=homelab location="Rack casa"
+```
+
+| Ajuste | Por qué |
+|---|---|
+| `addresses=10.10.10.60/32` | Solo el servidor Zabbix puede consultar |
+| `write-access=no` | Zabbix lee, nunca cambia la configuración |
+| Community `public` limitada a `127.0.0.1` | Es el nombre que todos prueban; la de fábrica no se puede borrar |
+| Firewall sin cambios | La regla `input` ya acepta la LAN (SNMP = UDP 161) |
+
+Prueba desde Zabbix: `snmpwalk -v2c -c <community> 10.10.10.1 1.3.6.1.2.1.1` → `"RouterOS RB760iGS"`.
+Detalles en la [guía de Zabbix](../zabbix/README.md#31-mikrotik-por-snmp).
+
 ## Verificación
 
 - [x] La PC de administración recibe IP del pool (`10.10.10.199`), gateway `10.10.10.1` y DNS `10.10.10.1`.
@@ -229,4 +249,5 @@ el `software id` y las direcciones MAC.
 - Cambiar la contraseña de `admin` o crear un usuario propio y desactivar `admin`.
 - Configurar NTP (zona horaria ya configurada; falta sincronizar la hora).
 - Actualizar a RouterOS 7 (con respaldo previo).
-- Activar SNMP para monitorear el router con Zabbix.
+- Cambiar la *Identity* (`MikroTik`) por un nombre propio del equipo.
+- SNMP v3 en lugar de v2c.

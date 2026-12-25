@@ -84,6 +84,15 @@ set allowed-interface-list=LAN
 /ip neighbor discovery-settings
 set discover-interface-list=LAN
 
+# --- SNMP: monitoreo desde Zabbix (10.10.10.60), solo lectura ---
+# <community> es secreta: el valor real NO va al repositorio.
+/snmp community
+add name=<community> addresses=10.10.10.60/32 read-access=yes write-access=no
+# La community "public" de fábrica no se puede borrar: se limita al propio router
+set [find default=yes] addresses=127.0.0.1/32
+/snmp
+set enabled=yes contact=homelab location="Rack casa"
+
 # --- Reloj ---
 /system clock
 set time-zone-name=America/Costa_Rica
