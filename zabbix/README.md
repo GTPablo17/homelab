@@ -5,6 +5,8 @@
 - **Versión:** Zabbix **8.0 LTS** (soporte completo hasta 2029)
 - **Dónde:** LXC propio en Proxmox (CT 101, `10.10.10.60`), web en `http://10.10.10.60:8080`
 
+![Hosts monitoreados en Zabbix](../docs/img/zabbix-hosts.png)
+
 ## Objetivo
 
 Uptime Kuma responde *"¿está arriba o caído?"*. Zabbix responde *"¿cómo está por dentro?"*: CPU, RAM, discos,
@@ -141,6 +143,8 @@ En Zabbix: interfaz **SNMP** `10.10.10.1:161`, versión SNMPv2, community `{$SNM
 real definida en el host como **Secret text**. La plantilla descubre sola las interfaces (`ether1`, `ether3`,
 `ether4`, `DHCPbridge`) con su tráfico, errores y estado, además de CPU, memoria y temperatura.
 
+![Tráfico de ether1 (WAN) del MikroTik por SNMP](../docs/img/zabbix-mikrotik-ether1.png)
+
 ### 3.2 docker-host con Agente 2
 
 El **Agente 2** (escrito en Go) trae un plugin de Docker que el agente clásico no tiene.
@@ -163,6 +167,8 @@ sudo -u zabbix docker ps               # prueba: el usuario zabbix ve los conten
 
 La plantilla **Docker by Zabbix agent 2** descubre cada contenedor (`uptime-kuma` y los futuros) con su estado,
 CPU, memoria y reinicios: cada servicio nuevo aparece solo.
+
+![Métricas del contenedor uptime-kuma descubiertas por el Agente 2](../docs/img/zabbix-docker-uptime-kuma.jpg)
 
 ### 3.3 Uptime Kuma: un host por servicio con Web scenario
 
@@ -187,6 +193,8 @@ Host `Uptime Kuma` (grupo `Servicios`, sin interfaz) → **Web** → escenario:
 
 El escenario crea items solos: `web.test.fail` (0 = OK, o el número del paso que falló), `web.test.time`
 (tiempo de respuesta), `web.test.rspcode` (código HTTP) y `web.test.in` (velocidad de descarga).
+
+![Web scenario de Uptime Kuma: código 200, tiempo de respuesta y velocidad](../docs/img/zabbix-web-uptime-kuma.jpg)
 
 ## 4. Triggers y sus funciones
 
