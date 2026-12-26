@@ -74,6 +74,10 @@ add action=dst-nat chain=dstnat comment="Acceso Proxmox desde la red Tigo" dst-p
 add action=dst-nat chain=dstnat comment="Acceso Kuma desde la red Tigo" dst-port=3001 \
     in-interface=ether1 protocol=tcp src-address=192.168.0.0/24 to-addresses=10.10.10.20 \
     to-ports=3001
+# dst-nat: Jellyfin desde la red de la casa (TV y celular) por http://<IP-WAN>:8096
+add action=dst-nat chain=dstnat comment="Acceso Jellyfin desde la red Tigo" dst-port=8096 \
+    in-interface=ether1 protocol=tcp src-address=192.168.0.0/24 to-addresses=10.10.10.61 \
+    to-ports=8096
 
 # --- Administración solo desde la LAN (capa 2) ---
 # El firewall de IP no filtra MAC-Winbox: se limita aparte.

@@ -115,6 +115,7 @@ Es lo mismo que pasa entre la casa e Internet: desde fuera solo se ve la IP púb
 |---|---|---|---|
 | Proxmox web | `8006` | `10.10.10.10` | ✅ |
 | Uptime Kuma | `3001` | `10.10.10.20` | ✅ |
+| Jellyfin | `8096` | `10.10.10.61` | ✅ (TV y celular) |
 
 Solo se acepta desde la red de la casa (`192.168.0.0/24`) y solo el puerto elegido.
 
@@ -245,7 +246,9 @@ el `software id` y las direcciones MAC.
 ## Próximos pasos
 
 - Completar los [pendientes de seguridad](#pendientes-de-seguridad) restantes.
-- Fijar la IP WAN del hEX S (reserva DHCP en el router del ISP o IP fija fuera de su rango DHCP).
+- Fijar la IP WAN del hEX S. No hay acceso a la administración del router del ISP para hacer una reserva DHCP;
+  por ahora el hEX S recibe siempre la misma IP, incluso tras desconectar el router del ISP. Si cambiara, habría
+  que usar la IP nueva en las apps (o poner una IP fija en `ether1` fuera del rango DHCP del ISP).
 - Cambiar la contraseña de `admin` o crear un usuario propio y desactivar `admin`.
 - Configurar NTP (zona horaria ya configurada; falta sincronizar la hora).
 - Actualizar a RouterOS 7 (con respaldo previo).
