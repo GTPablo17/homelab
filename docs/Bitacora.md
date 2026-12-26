@@ -448,6 +448,23 @@ Guía completa: [`jellyfin/README.md`](../jellyfin/README.md).
 - No tengo acceso a la administración del router de Tigo para reservar la IP del hEX S. Lo desconecté de la
   corriente y el hEX S volvió con la misma IP. Queda como riesgo conocido: si cambia, hay que actualizar las apps.
 
+### NetBox: IPAM y fuente de la verdad
+
+Guía completa: [`docker-compose/netbox/README.md`](../docker-compose/netbox/README.md).
+
+- Instalé **NetBox 4.7** con `netbox-docker` en docker-host (`http://10.10.10.20:8000`). Comparte IP con Uptime
+  Kuma: la IP es del equipo y cada servicio usa su propio puerto.
+- **Antes del primer arranque** cambié las contraseñas de fábrica (públicas en GitHub) por aleatorias con `openssl`,
+  cuidando que cada par (NetBox ↔ PostgreSQL/Redis) coincidiera, y lo verifiqué sin imprimirlas.
+- El primer arranque quedó `unhealthy`: las migraciones tardaron más de 5 minutos en esta CPU. No era un error;
+  terminó solo y repetí `docker compose up -d`.
+- Creí que NetBox tardaba 6 s por respuesta, pero ese número del log era el **tamaño** (6 KB). `docker inspect`
+  mostró ~0,1 s. **Lección:** verificar qué significa un número antes de sacar conclusiones.
+- Cargué la red **en orden de dependencias**: sitio → prefijos → rangos → IPs → fabricantes/roles/modelos →
+  dispositivos → bridges → clúster y VMs → cables. Casi todo con importaciones CSV/YAML.
+- El pool DHCP quedó marcado como **poblado**: NetBox no deja crear IPs fijas dentro. `10.10.10.0/24` al 42,9 %.
+- Pendiente: asignar cada IP a su interfaz, asociar `server` al clúster y corregir la etiqueta de `ether2`.
+
 ### Pendientes
 
 - [x] Jellyfin en LXC con bind mount de solo lectura, port forwarding, usuarios y monitor en Kuma.
@@ -455,4 +472,6 @@ Guía completa: [`jellyfin/README.md`](../jellyfin/README.md).
 - [ ] Respaldo del CT 102 hacia `tank/backups`.
 - [ ] Fijar la IP WAN del hEX S (sin acceso al router del ISP).
 - [ ] Zabbix: agente en Proxmox y alertas a Telegram.
+- [x] NetBox instalado con IPAM, equipos, VMs y cables.
+- [ ] NetBox: asignar IPs a interfaces, servicios, plataformas, port forwarding, monitor y respaldo.
 - [ ] ADR 0003 (Zabbix en LXC) y ADR 0004 (Jellyfin en LXC).
