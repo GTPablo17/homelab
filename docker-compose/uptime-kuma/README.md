@@ -37,11 +37,14 @@ Primer ingreso por navegador: elegir **SQLite** como base de datos y crear el us
 |---|---|---|---|---|---|
 | Proxmox | HTTP(s) | `https://10.10.10.10:8006` | 60 s | 3 | ~35 ms |
 | MikroTik hEX S | Ping | `10.10.10.1` | 60 s | 3 | < 1 ms |
+| Jellyfin | HTTP(s) | `http://10.10.10.61:8096/health` | 60 s | 3 | — |
 | Router Tigo | Ping | Gateway de la red de la casa | 60 s | 3 | ~2.6 ms |
 | Internet | Ping | `8.8.8.8` (DNS de Google) | 60 s | 3 | ~56 ms |
 
 - **Proxmox:** se activó **"Ignorar errores TLS/SSL"** porque Proxmox usa un certificado autofirmado;
   sin esa opción el monitor aparecería siempre caído. Código esperado: `200-299`.
+- **Jellyfin:** la ruta `/health` es la comprobación de salud de Jellyfin; responde `Healthy` si el servicio está bien.
+  Guía: [`jellyfin/README.md`](../../jellyfin/README.md).
 - **Kuma usa las IPs reales del lab** (`10.10.10.x`), no la IP WAN del MikroTik: docker-host está en la misma red
   que Proxmox y le habla directo. Así se mide el servicio, no el port forwarding.
 - **Reintentos = 3:** el servicio solo se marca CAÍDO si falla 3 veces seguidas. Evita falsas alarmas por un
@@ -95,5 +98,6 @@ docker compose pull && docker compose up -d   # actualizar a la última versión
 
 ## Próximos pasos
 
-- Agregar monitores para cada servicio nuevo (AdGuard, n8n, Jellyfin…).
+- Agregar monitores para cada servicio nuevo (AdGuard, n8n…).
+- Un monitor **externo** (fuera del servidor): si se apaga Proxmox, Kuma se apaga con él y no puede avisar.
 - Página de estado pública interna (*Páginas de estado*).
