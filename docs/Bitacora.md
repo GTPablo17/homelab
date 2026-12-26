@@ -402,3 +402,57 @@ sabe a quién preguntar).
 - [x] Zabbix: servidor, MikroTik (SNMP), docker-host (Agente 2) y Uptime Kuma (Web scenario).
 - [ ] Zabbix: agente en Proxmox y alertas a Telegram.
 - [ ] ADR 0003: por qué Zabbix en un LXC propio.
+
+## 2026-12-25
+
+### Jellyfin: un "Netflix" propio
+
+Guía completa: [`jellyfin/README.md`](../jellyfin/README.md).
+
+- Instalé Jellyfin en un **LXC propio** (CT 102, `10.10.10.61`) y no en Docker: lee las películas del pool ZFS
+  directamente y, si alguna vez convierte video, no le quita CPU a los demás servicios.
+- Las películas están en el dataset `tank/media` del host. Las conecté al LXC con un **bind mount de solo lectura**
+  (`pct set 102 -mp0 /tank/media,mp=/media,ro=1`): Jellyfin puede reproducir, pero no borrar.
+- Dentro del LXC las carpetas aparecían como `nobody:nogroup`. Es el **UID mapping** de los contenedores
+  unprivileged: el root del host no existe dentro del contenedor. Como los permisos dejan leer a todos, no hubo que
+  cambiar nada.
+- `ping` falló como usuario normal (`Operation not permitted`): el binario perdió la capability `cap_net_raw`.
+  Se arregló con `setcap`, sin usar root.
+- Instalé con el script oficial **verificando su SHA-256** antes de ejecutarlo. Comprobé que `ffmpeg` funciona en la
+  CPU sin AVX (Jellyfin 10.11 solo pide SSE4.1).
+- Desactivé **trickplay** y la extracción de capítulos: en un servidor sin GPU dejarían la CPU al 100 % por horas.
+
+### Nombres de carpetas: lo que más me costó
+
+- Un episodio de prueba apareció en **Películas** y sin portada: faltaba la carpeta `Season 01` (y la primera vez
+  la escribí `Season01`, sin espacio).
+- Una película apareció con el título y la portada de **otra**: la puse dentro de una carpeta de género y Jellyfin
+  tomó el nombre de esa carpeta como título.
+- **Lección:** para Jellyfin, el nombre de la carpeta y del archivo es la información. Cada película en
+  `Nombre (Año)/`, cada serie en `Serie (Año)/Season 01/Serie S01E01.mkv`. Los géneros los agrupa Jellyfin solo.
+
+### En la TV
+
+- Port forwarding `8096` → `10.10.10.61` en el hEX S, solo desde la red de la casa.
+- App **Jellyfin for Android TV** en el Chromecast con Google TV: funciona ✅.
+- Creé usuarios para la familia y agregué Jellyfin a **Uptime Kuma**.
+- Formato elegido para no transcodificar: **H.264 + AAC/AC3 + subtítulos SRT** (*Direct Play*).
+
+### Arranque automático
+
+- Activé *Start at boot* en la VM 100 y los LXC 101 y 102, con orden: docker-host → Zabbix → Jellyfin.
+- Verifiqué que los servicios internos estén `enabled` (Zabbix, PostgreSQL, Nginx, PHP y Jellyfin).
+
+### IP WAN del hEX S
+
+- No tengo acceso a la administración del router de Tigo para reservar la IP del hEX S. Lo desconecté de la
+  corriente y el hEX S volvió con la misma IP. Queda como riesgo conocido: si cambia, hay que actualizar las apps.
+
+### Pendientes
+
+- [x] Jellyfin en LXC con bind mount de solo lectura, port forwarding, usuarios y monitor en Kuma.
+- [x] Arranque automático de la VM y los LXC.
+- [ ] Respaldo del CT 102 hacia `tank/backups`.
+- [ ] Fijar la IP WAN del hEX S (sin acceso al router del ISP).
+- [ ] Zabbix: agente en Proxmox y alertas a Telegram.
+- [ ] ADR 0003 (Zabbix en LXC) y ADR 0004 (Jellyfin en LXC).
