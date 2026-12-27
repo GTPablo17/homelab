@@ -475,3 +475,23 @@ Guía completa: [`docker-compose/netbox/README.md`](../docker-compose/netbox/REA
 - [x] NetBox instalado con IPAM, equipos, VMs y cables.
 - [ ] NetBox: asignar IPs a interfaces, servicios, plataformas, port forwarding, monitor y respaldo.
 - [ ] ADR 0003 (Zabbix en LXC) y ADR 0004 (Jellyfin en LXC).
+
+## 2026-12-26
+
+### NetBox: arranque automático y revisión final
+
+- Tras un reinicio NetBox no volvió (`docker compose ps` vacío), aunque Uptime Kuma sí. Los servicios de
+  `netbox-docker` no tienen política de reinicio. Agregué `restart: unless-stopped` a los 5 en el override y lo
+  probé con `sudo reboot`: volvió solo ✅.
+- Completé la revisión: `server` en el clúster `pve-casa`, etiquetas de puertos corregidas y cada IP en su interfaz.
+- Encontré dos errores de carga: `192.168.0.1` estaba en el hEX S (es del router del ISP) y ninguna IP principal se
+  había guardado. Las IPs principales se eligieron desde cada dispositivo/VM.
+- **Lección:** un IPAM vale lo que valen sus datos. Revisar después de cargar evita que un error se convierta en un
+  choque de IPs el día que se automatice algo desde NetBox.
+
+### Pendientes
+
+- [ ] NetBox: servicios, plataformas, `TIME_ZONE`, port forwarding `8000`, monitor en Kuma y respaldo (`pg_dump`).
+- [ ] Respaldo del CT 102 (Jellyfin) hacia `tank/backups`.
+- [ ] Zabbix: agente en Proxmox y alertas a Telegram.
+- [ ] ADR 0003 (Zabbix en LXC) y ADR 0004 (Jellyfin en LXC).
