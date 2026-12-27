@@ -1,8 +1,8 @@
 # Zabbix – monitoreo principal del homelab
 
 - **Fecha:** 2026-12-24
-- **Estado:** En producción (servidor, MikroTik, docker-host y Uptime Kuma monitoreados) con **alertas a Telegram**.
-  Pendiente: agente en Proxmox.
+- **Estado:** En producción: 5 hosts (Zabbix, Proxmox con SMART, MikroTik, docker-host y Uptime Kuma) con
+  **alertas a Telegram**.
 - **Versión:** Zabbix **8.0 LTS** (soporte completo hasta 2029)
 - **Dónde:** LXC propio en Proxmox (CT 101, `10.10.10.60`), web en `http://10.10.10.60:8080`
 
@@ -110,11 +110,11 @@ Login inicial `Admin` / `zabbix` → **cambiar la contraseña de inmediato**.
 
 | Host | Grupo | Cómo | Plantillas | Qué hubo que hacer en el equipo |
 |---|---|---|---|---|
-| Zabbix server | Zabbix servers | Agente (`127.0.0.1`) | Linux by Zabbix agent, Zabbix server health | Nada (viene instalado) + UserParameter de memoria |
+| Zabbix server | Zabbix servers | Agente (`127.0.0.1`) | Linux by Zabbix agent, Zabbix server health | Nada (viene instalado) + UserParameter de memoria ([3.6](#36-host-zabbix-server-el-propio-monitor)) |
 | MikroTik hEX S | Homelab | **SNMP v2c** (`10.10.10.1:161`) | Plantilla MikroTik por SNMP | Activar SNMP con community de solo lectura |
 | docker-host | Homelab | **Agente 2** (`10.10.10.20:10050`) | Linux by Zabbix agent, **Docker by Zabbix agent 2** | Instalar Agente 2 y darle acceso a Docker |
 | Uptime Kuma | Servicios | **Web scenario** (sin agente) | — | Nada |
-| Proxmox | Homelab | Agente (`10.10.10.10:10050`) | Linux by Zabbix agent | *Pendiente* |
+| Proxmox (server) | Homelab | **Agente 2** (`10.10.10.10:10050`) | Linux by Zabbix agent, **SMART by Zabbix agent 2** | Instalar Agente 2 y permitirle `smartctl` con sudo ([3.4](#34-proxmox-con-agente-2) y [3.5](#35-salud-de-los-discos-con-smart)) |
 
 **Regla general:** siempre hay dos lados. El equipo tiene que **dejarse preguntar** (agente o SNMP) y Zabbix tiene
 que **saber a quién preguntar** (host con su interfaz).
@@ -197,7 +197,135 @@ El escenario crea items solos: `web.test.fail` (0 = OK, o el número del paso qu
 
 ![Web scenario de Uptime Kuma: código 200, tiempo de respuesta y velocidad](../docs/img/zabbix-web-uptime-kuma.jpg)
 
+### 3.4 Proxmox con Agente 2
+
+Proxmox VE 9 está basado en **Debian 13**, así que sirve el mismo repositorio oficial de Zabbix 8.0. Se usa el
+**Agente 2** porque trae el plugin de **SMART** (salud de discos).
+
+```bash
+cd /tmp
+wget https://repo.zabbix.com/zabbix/8.0/release/debian/pool/main/z/zabbix-release/zabbix-release_latest_8.0+debian13_all.deb
+dpkg -i zabbix-release_latest_8.0+debian13_all.deb
+apt update && apt install -y zabbix-agent2
+sed -i 's/^Server=127.0.0.1/Server=10.10.10.60/; s/^ServerActive=127.0.0.1/ServerActive=10.10.10.60/; s/^Hostname=Zabbix server/Hostname=server/' /etc/zabbix/zabbix_agent2.conf
+systemctl restart zabbix-agent2 && systemctl enable zabbix-agent2
+```
+
+`Hostname=server` es el nombre del nodo de Proxmox y el mismo que tiene en NetBox: un equipo se llama igual en todas
+las herramientas.
+
+Prueba desde el LXC de Zabbix, **antes** de crear el host en la web (`sudo apt install zabbix-get`):
+
+```bash
+zabbix_get -s 10.10.10.10 -k agent.ping       # 1
+zabbix_get -s 10.10.10.10 -k system.uptime    # segundos encendido
+```
+
+Host en la web: Host name `server`, Visible name `Proxmox (server)`, grupo `Homelab` (elegido con **Select**: escribir
+el nombre a mano creaba un grupo nuevo, marcado *(new)*), interfaz Agent `10.10.10.10:10050`, plantilla
+**Linux by Zabbix agent**.
+
+La plantilla descubrió sola los discos, los sistemas de archivos (`/`, `/tank`, `/tank/backups`, `/tank/media`) y
+las interfaces. Entre las interfaces aparecen `fwbr…`, `fwln…`, `fwpr…` y `tap…`: Proxmox las crea por cada VM/CT con
+la casilla *Firewall* activada en su tarjeta de red. No son físicas; las importantes son `vmbr0` y `nic0`.
+
+### 3.5 Salud de los discos con SMART
+
+SMART es el "diario de salud" interno de cada disco. Con discos de 6 y 13 años, es lo más útil que puede vigilar
+Zabbix en el servidor: avisa **antes** de que un disco falle.
+
+| Atributo | Qué mide | Señal de alarma |
+|---|---|---|
+| Reallocated sectors | Sectores dañados que el disco reemplazó | Que empiece a **subir** |
+| Pending sectors | Sectores dudosos, pendientes de revisión | Distinto de 0 |
+| Temperature | Temperatura | > 45-50 °C |
+| Power on hours | Horas encendido | Edad del disco |
+| SSD life left (SSD) | Vida útil restante | < 10-20 % |
+
+**Permiso mínimo.** El agente corre como el usuario `zabbix`, sin privilegios, pero leer SMART necesita root. En vez
+de darle root completo, se le permite **un solo comando**:
+
+```bash
+apt install -y sudo        # Proxmox no siempre lo trae
+echo 'zabbix ALL=(ALL) NOPASSWD: /usr/sbin/smartctl' > /etc/sudoers.d/zabbix-smartctl
+chmod 440 /etc/sudoers.d/zabbix-smartctl
+visudo -c                  # "parsed OK": un error en sudoers puede romper sudo
+sudo -u zabbix sudo -n /usr/sbin/smartctl --scan   # prueba: lista /dev/sda … /dev/sdd
+systemctl restart zabbix-agent2
+```
+
+Esto es el **principio de mínimo privilegio**: el permiso exacto que hace falta, nada más.
+
+Prueba desde Zabbix: `zabbix_get -s 10.10.10.10 -k smart.disk.discovery` devuelve los 4 discos (SSD `sda` y los WD
+Green `sdb`, `sdc`, `sdd`). La salida incluye los **números de serie**: no van al repo ni en capturas.
+
+Luego se agrega la plantilla **SMART by Zabbix agent 2** al host: ~59 items para los 4 discos.
+
+![Temperaturas de los 4 discos por SMART](../docs/img/zabbix-smart-temperaturas.png)
+
+**Resultado (2026-12-27):** temperaturas de 30 a 35 °C, autoprueba *passed* y 0 sectores reasignados en todos.
+
+**Hallazgo: el SSD está desgastado.** La plantilla no incluye el atributo de desgaste de Kingston, así que se leyó a
+mano:
+
+```bash
+smartctl -A /dev/sda | grep -Ei 'life|wear|writes|reads'
+# 231 SSD_Life_Left    … VALUE 018 … RAW 82     → ~18 % de vida restante
+# 241 Host_Writes_GiB  … RAW 70215              → ~73 TB escritos en total
+```
+
+| Dato | Valor |
+|---|---|
+| Vida restante (SSD_Life_Left) | ~18 % |
+| Escrito en total | 70 215 GiB en 36 136 h (~4 años) → ~47 GiB/día de promedio |
+| Vida total estimada | 70 215 / 0,82 ≈ 85 600 GiB → quedan ~15 400 GiB |
+| Tiempo restante estimado | a 47 GiB/día ≈ **11 meses**; a 100 GiB/día ≈ 5 meses; a 20 GiB/día ≈ 2 años |
+
+El SSD guarda Proxmox, la VM y los LXC, y es el **único disco sin redundancia**. Decisión: respaldos al día y
+**reemplazo planificado en 1-2 meses**. La cifra de vida es una garantía conservadora del fabricante, no la fecha de
+falla, pero no conviene apostar a ella. Para afinar la estimación, se compara `Host_Writes_GiB` dentro de una semana
+y se obtiene la escritura real del homelab por día.
+
+### 3.6 Host "Zabbix server": el propio monitor
+
+El 2026-12-27 se detectó que el host **"Zabbix server" había sido borrado**: el agente del LXC seguía funcionando,
+pero nadie lo consultaba. Se recreó en minutos gracias a esta guía:
+
+1. Host name `Zabbix server` (igual que `Hostname=` en `/etc/zabbix/zabbix_agentd.conf`), interfaz `127.0.0.1:10050`,
+   plantillas **Linux by Zabbix agent** y **Zabbix server health** (vigila al proceso de Zabbix: colas, caché,
+   procesos ocupados).
+2. Item propio `lxc.memory.pused` (Zabbix agent, **Numeric (float)**, `%`, cada `1m`). Con *Numeric (unsigned)* el
+   test mostraba *"Result converted to Numeric (unsigned)"* y guardaba 9 en vez de 9.04.
+3. Trigger propio de memoria (sección 4) y el de la plantilla, *High memory utilization*, **deshabilitado** en este
+   host. Alcanzó a dispararse con el falso 93 % antes de deshabilitarlo.
+
 ## 4. Triggers y sus funciones
+
+### ¿Qué es un trigger?
+
+Un **item** solo guarda números (la CPU, la memoria, la temperatura). Un **trigger** es la **regla** que decide cuándo
+esos números son un **problema**. Es una expresión que Zabbix evalúa cada vez que llega un dato nuevo:
+
+- Si da **verdadero** → el trigger pasa a **PROBLEM** y se abre un *problema* (y se dispara la acción: Telegram).
+- Cuando vuelve a **falso** → pasa a **OK**, el problema se cierra solo y llega el mensaje *Resolved*.
+
+```
+item (dato)  ──►  trigger (regla)  ──►  problema  ──►  acción (Telegram)
+memoria 93 %      ¿> 90 % por 5 min?     PROBLEM         "Problem: …"
+memoria 40 %                             OK              "Resolved: …"
+```
+
+| Concepto | Qué es | Ejemplo en este homelab |
+|---|---|---|
+| **Expresión** | La condición | `min(/Zabbix server/lxc.memory.pused,5m)>90` |
+| **Severidad** | Qué tan grave es | *High* si Kuma no responde; *Average* para la memoria |
+| **Estado** | OK o PROBLEM | Se ve en *Data collection → Hosts → Triggers* |
+| **Dependencia** | No avisar de un problema si otro más grave ya lo explica | *High memory utilization* depende de *Lack of available memory* |
+| **Trigger de plantilla** | Viene con la plantilla y se aplica a todos sus hosts | *High memory utilization* (Linux by Zabbix agent) |
+| **Trigger propio** | Creado a mano en un host | *Uptime Kuma no responde* |
+| **Deshabilitado** | Existe pero no se evalúa ni avisa | El de memoria de la plantilla, solo en el LXC |
+
+Formato de la expresión: `función(/host/clave,periodo) operador valor`.
 
 Un trigger es una **expresión** que, si da verdadero, abre un problema (y cuando vuelve a falso, lo resuelve).
 Formato: `función(/host/clave,periodo) operador valor`.
@@ -219,7 +347,11 @@ Triggers propios creados:
 | Zabbix server | Memoria alta en el LXC (>90% por 5m) | `min(/Zabbix server/lxc.memory.pused,5m)>90` | Average | "Si durante 5 minutos seguidos la memoria nunca bajó de 90 %" |
 
 **Severidades:** Not classified → Information → Warning → Average → High → Disaster. Sirven para decidir qué
-alerta despierta a alguien y cuál solo queda registrada.
+alerta despierta a alguien y cuál solo queda registrada. Aquí, Telegram recibe de **Warning** para arriba.
+
+**Por qué `min(…,5m)` y no `last()` para la memoria:** con `last()`, un pico de un segundo ya abre un problema y llega
+un Telegram; con `min(…,5m)` solo avisa si **durante 5 minutos seguidos** estuvo alto. Menos falsas alarmas: si un
+sistema avisa por todo, se termina ignorando.
 
 ## 5. Alertas a Telegram
 
@@ -330,6 +462,9 @@ Kuma no podía avisar de sí mismo); si cae el LXC de Zabbix, avisa Kuma.
 | `snmpwalk … system`: *Unknown Object Identifier* | Debian no trae los MIB (diccionarios de nombres) por licencia | Usar el OID numérico `1.3.6.1.2.1.1`; Zabbix no necesita los MIB |
 | `snmpwalk` con *Timeout* | SNMP creado pero sin activar (*Enabled* desmarcado) | Marcar *Enabled* en *IP → SNMP* |
 | Test de Telegram: *Incorrect "event_source" parameter given: {EVENT.SOURCE}. Must be 0-4* | En la prueba manual las macros no se reemplazan y el script valida los campos | Escribir valores de ejemplo (tabla de la sección 5.3) |
+| El host "Zabbix server" no aparecía en la lista | Se había **borrado** (el agente seguía activo) | Recrearlo con esta guía (sección 3.6) |
+| El item de memoria guardaba 9 en vez de 9.04 | *Type of information* en Numeric (unsigned) | Cambiarlo a **Numeric (float)** |
+| 2 items *Not supported* en Proxmox recién creado | Fallaron en la primera consulta | Se resolvieron solos; revisar con el filtro *State → Not supported* |
 | La alerta de Telegram mostraba 03:17 en lugar de 21:17 | La zona horaria se puso solo en la web (PHP); el **servidor** usa la del sistema del LXC, que estaba en UTC | `sudo timedatectl set-timezone America/Costa_Rica` y `sudo systemctl restart zabbix-server` |
 
 **Lecciones:**
@@ -339,10 +474,14 @@ Kuma no podía avisar de sí mismo); si cae el LXC de Zabbix, avisa Kuma.
 - SNMP v2c con community incorrecta no responde nada (no da pistas): un *Timeout* también puede ser la community.
 - Las alertas se prueban **de punta a punta** provocando un problema real: el *Test* solo prueba el bot, no la acción.
 - Revisar las capturas antes de compartirlas: los tokens se ven en los formularios.
+- Tener la configuración **documentada** convirtió un host borrado en un arreglo de minutos.
+- El monitoreo sirve para **anticiparse**: SMART mostró que el SSD está gastado antes de que falle.
 
 ## Próximos pasos
 
-- Agente en **Proxmox** (`10.10.10.10`) y plantilla de ZFS.
+- Item propio para **SSD_Life_Left** del SSD, con trigger por debajo de 10 %.
+- Filtrar las interfaces `fw*` y `tap*` de Proxmox (macro del host) para reducir ruido.
+- Plantilla de ZFS (estado del pool `tank`).
 - Plantillas de mensaje en español (*Media types → Telegram → Message templates*).
 - Corregir nombres técnicos de hosts (`Host name` igual al `Hostname=` del agente; usar *Visible name* para mostrar).
 - Módulo **Services** (árbol de dependencias y SLA).
