@@ -513,3 +513,31 @@ Guía completa: [`docker-compose/netbox/README.md`](../docker-compose/netbox/REA
 - [ ] Respaldos: primera ejecución (`TASK OK`) y prueba de restauración.
 - [ ] Zabbix: agente en Proxmox. Después: Grafana.
 - [ ] ADR 0003 (Zabbix en LXC) y ADR 0004 (Jellyfin en LXC).
+
+## 2026-12-27
+
+### Zabbix: Proxmox, SMART y el propio Zabbix
+
+- **Agente 2 en Proxmox** (`Hostname=server`), probado con `zabbix_get` (`agent.ping` = 1) antes de crear el host.
+  La plantilla Linux descubrió discos, `/tank/*` e interfaces (incluidas las `fwbr/tap` que crea el firewall de
+  Proxmox por cada VM).
+- **SMART** con la plantilla de Agente 2: permiso de sudo **solo** para `smartctl` (mínimo privilegio). 4 discos a
+  30-35 °C, autoprueba *passed*, 0 sectores reasignados.
+- **Hallazgo:** el SSD (Proxmox y VMs, sin redundancia) tiene **~18 % de vida** y ~73 TB escritos. Estimación: entre
+  5 meses y 2 años según cuánto se escriba; a ritmo promedio, ~11 meses. **Decisión:** comprar un SSD nuevo en 1-2
+  meses y mantener los respaldos al día.
+- El host **"Zabbix server" había sido borrado**: recreado con la guía (plantillas, item de memoria real, triggers).
+- Los 2 items *Not supported* de Proxmox se resolvieron solos.
+- Guía de Zabbix ampliada: qué es un trigger, estados, severidades y dependencias.
+
+### Respaldos
+
+- La tarea programada **nunca se había ejecutado**. Respaldo manual del CT 102: 30 s, 546 MB, sin apagar Jellyfin y
+  sin las películas (bind mount excluido).
+
+### Pendientes
+
+- [ ] Respaldos: **Run now** de la tarea completa y prueba de restauración (prioridad por el SSD).
+- [ ] Comprar SSD nuevo (1-2 meses) y medir escritura diaria: `Host_Writes_GiB` hoy = 70 215.
+- [ ] Zabbix: item de SSD_Life_Left con trigger, filtrar interfaces `fw*`/`tap*`, ADR 0003.
+- [ ] Grafana conectado a Zabbix.
