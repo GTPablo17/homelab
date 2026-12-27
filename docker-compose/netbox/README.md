@@ -1,8 +1,8 @@
 # NetBox – IPAM y "fuente de la verdad" del homelab
 
 - **Fecha:** 2026-12-25
-- **Estado:** En uso. IPAM completo (redes, rangos e IPs), equipos, VMs/LXC y cables cargados. Pendiente: asignar las
-  IPs a sus interfaces (ver [Estado actual](#estado-actual-y-pendientes)).
+- **Estado:** En uso. IPAM completo, equipos, VMs/LXC y cables cargados; cada IP asignada a su interfaz, con su IP
+  principal. Arranca solo tras un reinicio.
 - **Versión:** NetBox **4.7** (imagen `netboxcommunity/netbox:v4.7-5.1.2`, proyecto oficial `netbox-docker`)
 - **Dónde:** VM `docker-host`, web en `http://10.10.10.20:8000`
 
@@ -120,6 +120,40 @@ docker compose up -d
 docker compose ps        # los 5 contenedores deben quedar (healthy)
 docker compose exec netbox /opt/netbox/netbox/manage.py createsuperuser
 ```
+
+## 3.1 Arranque automático
+
+Los contenedores de `netbox-docker` **no traen política de reinicio**: tras reiniciar docker-host, NetBox quedó
+apagado (`docker compose ps` vacío) mientras Uptime Kuma sí volvía. Se agregó `restart: unless-stopped` a los 5
+servicios en el override (respaldo previo en `docker-compose.override.yml.bak`):
+
+```yaml
+services:
+  netbox:
+    ports:
+      - "8000:8080"
+    restart: unless-stopped
+    healthcheck:
+      start_period: 300s
+      timeout: 15s
+  netbox-worker:
+    restart: unless-stopped
+  postgres:
+    restart: unless-stopped
+  redis:
+    restart: unless-stopped
+  redis-cache:
+    restart: unless-stopped
+```
+
+```bash
+docker compose up -d     # recrea los contenedores con la política nueva (los datos están en volúmenes)
+docker inspect -f '{{.Name}} → {{.HostConfig.RestartPolicy.Name}}' $(docker compose ps -q)
+sudo reboot              # prueba real: NetBox volvió solo ✅
+```
+
+Cadena completa de arranque: Mac Pro → Proxmox (`onboot`) → docker-host → servicio Docker (`enabled`) →
+contenedores con `restart: unless-stopped`. Si falta un eslabón, el servicio no vuelve solo.
 
 ## 4. Cargar la red: el orden importa
 
@@ -293,7 +327,9 @@ hex-s,dcim.interface,ether3,server,dcim.interface,nic0,connected,Proxmox
 ### 4.9 Asignar cada IP a su interfaz
 
 Último paso, porque necesita que existan las IPs **y** las interfaces. En cada IP: **Editar → Asignación** →
-dispositivo o VM → interfaz, y marcar la **IP principal** (la de gestión, la que usará Ansible para conectarse).
+dispositivo o VM → interfaz. Después, la **IP principal** (la de gestión, la que usará Ansible para conectarse) se
+eligió editando cada **dispositivo / VM** → campo **IPv4 principal**: la casilla "Haga que esta sea la IP principal"
+del formulario de IPs no guardó el cambio en esta versión.
 
 | IP | Asignar a | Interfaz | IP principal |
 |---|---|---|---|
@@ -314,11 +350,17 @@ Revisión del 2026-12-25:
 | Sitio, 2 prefijos, 3 rangos, 11 IPs | ✅ `10.10.10.0/24` al 42,9 % de utilización |
 | 3 fabricantes, 2 roles, 3 modelos | ✅ |
 | 3 dispositivos, bridges `DHCPbridge` y `vmbr0` | ✅ |
-| Clúster `pve-casa` con 3 VMs/LXC e interfaces | ✅ |
-| 2 cables (WAN y Proxmox) | ✅ |
-| IPs asignadas a interfaces / IP principal | ⏳ Pendiente (4.9) |
-| `server` asociado al clúster `pve-casa` | ⏳ Pendiente |
-| Etiqueta de `ether2` ("Interface to Mac pro 5,1"): el servidor está en `ether3` | ⏳ Corregir |
+| Clúster `pve-casa`: 1 dispositivo (`server`) y 3 VMs/LXC | ✅ |
+| 2 cables (WAN y Proxmox), etiquetas de puertos coherentes | ✅ |
+| 7 IPs asignadas a su interfaz, IP principal en los 6 equipos/VMs | ✅ |
+| Arranque automático (`restart: unless-stopped`) | ✅ Probado con reinicio |
+
+![Dispositivos con su IP principal](../../docs/img/netbox-dispositivos.jpg)
+
+Revisión (2026-12-26): además de completar lo pendiente, se corrigieron dos errores de carga:
+- `192.168.0.1` (el router del ISP) estaba asignada a `ether1` del **hEX S**. Se movió a `router-tigo › LAN`.
+  Si NetBox se usara para configurar equipos, le habría puesto al MikroTik la IP del router de la casa.
+- La etiqueta de `ether2` decía "Mac Pro", pero el servidor está en `ether3` (como muestra el cable).
 
 Próximos pasos:
 - Servicios (*IPAM → Servicios de aplicaciones*): qué corre en cada puerto (3001, 8000, 8080, 8096, 8006).
@@ -335,6 +377,8 @@ Próximos pasos:
 | Parecía que cada respuesta tardaba ~6 s | Se leyó mal el log: el número tras el `200` es el **tamaño** de la respuesta (~6 KB), no el tiempo | `docker inspect --format '{{json .State.Health.Log}}'` mostró la duración real: ~0,1 s y `ExitCode 0` |
 | Importar roles dio errores de `role`, `device_type`, `site`… | El CSV se pegó en la importación de **Dispositivos** | Usar *Funciones del dispositivo → Importar*; confirmar con la tabla "Opciones de campo" |
 | No se encontraban "IP Ranges" ni "Cables" | Traducción literal (*Intervalos de IP*) y menú propio (*Conexiones*) | Buscar por el menú correcto o con la búsqueda de arriba |
+| Tras reiniciar, NetBox no cargaba y `docker compose ps` salía vacío | Los servicios de `netbox-docker` no tienen `restart:` | `restart: unless-stopped` en el override y prueba con `reboot` |
+| La IP principal no quedaba guardada | La casilla del formulario de IP no aplicó el cambio | Elegir la **IPv4 principal** editando el dispositivo o la VM |
 
 **Lecciones:**
 - Cambiar los secretos **antes** de crear la base de datos; después es mucho más difícil.
