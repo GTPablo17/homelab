@@ -1,7 +1,8 @@
 # Zabbix – monitoreo principal del homelab
 
 - **Fecha:** 2026-12-24
-- **Estado:** En producción (servidor, MikroTik, docker-host y Uptime Kuma monitoreados). Pendiente: agente en Proxmox.
+- **Estado:** En producción (servidor, MikroTik, docker-host y Uptime Kuma monitoreados) con **alertas a Telegram**.
+  Pendiente: agente en Proxmox.
 - **Versión:** Zabbix **8.0 LTS** (soporte completo hasta 2029)
 - **Dónde:** LXC propio en Proxmox (CT 101, `10.10.10.60`), web en `http://10.10.10.60:8080`
 
@@ -220,6 +221,103 @@ Triggers propios creados:
 **Severidades:** Not classified → Information → Warning → Average → High → Disaster. Sirven para decidir qué
 alerta despierta a alguien y cuál solo queda registrada.
 
+## 5. Alertas a Telegram
+
+Zabbix detecta el problema; falta que **avise**. Se reutiliza el bot de Telegram que ya usa Uptime Kuma
+("HomeLab Alertas"), así todas las alertas del homelab llegan al mismo chat.
+
+### Cómo funciona: tres piezas
+
+```
+Trigger (problema) ──► Acción ──► Tipo de medio "Telegram" (bot) ──► Medio del usuario (chat ID) ──► 📱
+                      cuándo y         cómo se envía                     a dónde llega
+                      a quién
+```
+
+| Pieza | Dónde | Responde a… |
+|---|---|---|
+| **Tipo de medio** (*Media type*) | Alerts → Media types | ¿**Cómo** se envía? (el bot y su token) |
+| **Medio del usuario** (*User media*) | Users → Users → usuario → Media | ¿**A dónde** llega? (el chat ID) |
+| **Acción** (*Trigger action*) | Alerts → Actions → Trigger actions | ¿**Cuándo** y a **quién** se avisa? |
+
+Si falta cualquiera de las tres, **no llega nada y Zabbix no muestra error**: por eso se configuran en orden y se
+prueba cada una.
+
+### 5.1 Requisitos
+
+- Un bot creado con **@BotFather** (`/newbot`), que entrega el **token**.
+- El **chat ID** a donde enviar (se obtiene escribiéndole al bot y consultando `getUpdates`, o con @userinfobot).
+- Salida a Internet desde el LXC de Zabbix hacia `api.telegram.org` (HTTPS) y DNS funcionando.
+
+> El token y el chat ID son **secretos**: se escriben directo en Zabbix y no van al repo ni en capturas.
+> Si un token se expone, se regenera con `/revoke` en @BotFather y se actualiza en todos los lugares que lo usan
+> (aquí, en Zabbix y en Uptime Kuma).
+
+### 5.2 Tipo de medio (el bot)
+
+Zabbix ya trae el tipo de medio **Telegram** (un *webhook*: un script que llama a la API de Telegram).
+**Alerts → Media types → Telegram**:
+
+| Parámetro | Valor | Por qué |
+|---|---|---|
+| `api_token` | Token del bot | Credencial para hablar con la API de Telegram |
+| `api_parse_mode` | *vacío* | Venía con el texto de ejemplo `<PLACE PARSE MODE>`, que Telegram rechaza. Vacío = texto plano (lo más seguro); `HTML` o `markdown` si se quieren formatos |
+| `api_chat_id` | `{ALERT.SENDTO}` (sin tocar) | Macro: Zabbix la reemplaza por el chat ID **del usuario** que recibe la alerta. Así un mismo bot sirve para varias personas |
+| Enabled | ✅ | Viene desactivado |
+
+### 5.3 Probar el bot (antes de seguir)
+
+En **Media types**, botón **Test** de la fila Telegram. En la prueba **no hay una alerta real**, así que las macros
+(`{ALERT.SENDTO}`, `{EVENT.SOURCE}`…) no se reemplazan solas y el script las rechaza. Hay que escribir valores de
+ejemplo:
+
+| Campo | Valor de prueba | Significado |
+|---|---|---|
+| `api_chat_id` | el chat ID | Destino |
+| `alert_subject` / `alert_message` | `Prueba desde Zabbix` / `Hola, el bot de Zabbix funciona` | Texto |
+| `event_source` | `0` | El evento viene de un trigger |
+| `event_value` | `1` | Es un problema (0 = resuelto) |
+| `event_severity` / `event_nseverity` | `Warning` / `2` | Severidad en texto y en número |
+| `event_update_status` | `0` | No es una actualización del evento |
+| `event_update_severity` / `event_update_nseverity` | `Warning` / `2` | |
+| `event_tags` | `[]` | Sin etiquetas (lista JSON vacía) |
+
+Si el mensaje llega, quedan probados a la vez el **token**, el **chat ID**, la **salida a Internet** y el **DNS**
+del LXC.
+
+### 5.4 Medio del usuario (a dónde llega)
+
+**Users → Users → usuario → Media → Add**:
+
+| Campo | Valor | Por qué |
+|---|---|---|
+| Type | Telegram | |
+| Send to | chat ID | Es lo que reemplaza a `{ALERT.SENDTO}` |
+| When active | `1-7,00:00-24:00` | Todos los días, a toda hora |
+| Use if severity | Warning, Average, High, Disaster | Sin *Not classified* ni *Information*: solo lo que vale la pena leer |
+
+**Add** y después **Update** (si no, no se guarda). El usuario debe estar en el grupo **Zabbix administrators**.
+
+### 5.5 Acción (cuándo avisar)
+
+**Alerts → Actions → Trigger actions → "Report problems to Zabbix administrators"**: viene creada pero
+**desactivada**; se activa. Envía un mensaje al grupo *Zabbix administrators* cuando se abre un problema y otro
+cuando se resuelve (*Recovery operations*).
+
+### 5.6 Prueba real
+
+Se provoca un problema de verdad apagando Uptime Kuma (lo vigila el Web scenario de la sección 3.3):
+
+```bash
+docker stop uptime-kuma    # en docker-host → a los ~1-3 min llega "Problem: Uptime Kuma no responde"
+docker start uptime-kuma   # → llega "Resolved in 1m 0s: Uptime Kuma no responde"
+```
+
+![Alerta y resolución de Zabbix en Telegram](../docs/img/zabbix-telegram-alerta.png)
+
+Resultado: **Zabbix y Uptime Kuma se vigilan entre sí**. Si cae Kuma, avisa Zabbix (como en esta prueba, en la que
+Kuma no podía avisar de sí mismo); si cae el LXC de Zabbix, avisa Kuma.
+
 ## Problemas encontrados
 
 | Problema | Causa | Solución |
@@ -231,17 +329,21 @@ alerta despierta a alguien y cuál solo queda registrada.
 | Alerta falsa *High memory utilization* (93 %) en el LXC, con `free` mostrando ~9 % | El agente toma el **total** con `sysinfo()` (RAM del host, ~54 GB) y el **disponible** de `/proc/meminfo` (virtualizado por LXCFS, ~3.7 GB) | UserParameter propio que lee solo `/proc/meminfo` ([`lxc-memory.conf`](lxc-memory.conf)), item y trigger propios, y desactivar el trigger de la plantilla **solo en este host** |
 | `snmpwalk … system`: *Unknown Object Identifier* | Debian no trae los MIB (diccionarios de nombres) por licencia | Usar el OID numérico `1.3.6.1.2.1.1`; Zabbix no necesita los MIB |
 | `snmpwalk` con *Timeout* | SNMP creado pero sin activar (*Enabled* desmarcado) | Marcar *Enabled* en *IP → SNMP* |
+| Test de Telegram: *Incorrect "event_source" parameter given: {EVENT.SOURCE}. Must be 0-4* | En la prueba manual las macros no se reemplazan y el script valida los campos | Escribir valores de ejemplo (tabla de la sección 5.3) |
+| La alerta de Telegram mostraba 03:17 en lugar de 21:17 | La zona horaria se puso solo en la web (PHP); el **servidor** usa la del sistema del LXC, que estaba en UTC | `sudo timedatectl set-timezone America/Costa_Rica` y `sudo systemctl restart zabbix-server` |
 
 **Lecciones:**
 - Diagnosticar con evidencia: comparar `free -h` con `zabbix_agentd -t 'vm.memory.size[total]'` confirmó la causa.
 - Un contenedor comparte el kernel del host: no todas las fuentes de información están virtualizadas.
 - En plantillas, **desactivar por host** en lugar de borrar: la plantilla sigue sirviendo para los demás equipos.
 - SNMP v2c con community incorrecta no responde nada (no da pistas): un *Timeout* también puede ser la community.
+- Las alertas se prueban **de punta a punta** provocando un problema real: el *Test* solo prueba el bot, no la acción.
+- Revisar las capturas antes de compartirlas: los tokens se ven en los formularios.
 
 ## Próximos pasos
 
 - Agente en **Proxmox** (`10.10.10.10`) y plantilla de ZFS.
-- Alertas de Zabbix a **Telegram**.
+- Plantillas de mensaje en español (*Media types → Telegram → Message templates*).
 - Corregir nombres técnicos de hosts (`Host name` igual al `Hostname=` del agente; usar *Visible name* para mostrar).
 - Módulo **Services** (árbol de dependencias y SLA).
 - SNMP v3 (con autenticación y cifrado) en lugar de v2c.
