@@ -489,9 +489,27 @@ Guía completa: [`docker-compose/netbox/README.md`](../docker-compose/netbox/REA
 - **Lección:** un IPAM vale lo que valen sus datos. Revisar después de cargar evita que un error se convierta en un
   choque de IPs el día que se automatice algo desde NetBox.
 
+### Respaldos automáticos
+
+- Tarea de respaldo en Proxmox: VM 100 y CT 101/102 → storage `backups` (`tank/backups`), lunes a viernes 00:00,
+  modo snapshot, ZSTD, **Repetir perdidos** (el servidor no está encendido 24/7).
+- La retención decía "Fallback from storage config" (guardar todo → llenaría la cuota de 1 TB). Corregida a
+  7 diarios + 4 semanales. Guía: [proxmox/04-respaldos.md](proxmox/04-respaldos.md).
+- MikroTik: Identity, NTP y credenciales nuevas configurados. Uptime Kuma ya monitorea todos los servicios.
+
+### Zabbix: alertas a Telegram
+
+- Tipo de medio Telegram con el mismo bot de Kuma; `api_parse_mode` vacío; medio del usuario con el chat ID
+  (Warning o más); acción "Report problems to Zabbix administrators" activada.
+- El *Test* manual pedía valores de ejemplo (`event_source=0`, `event_value=1`…) porque las macros no se reemplazan.
+- Prueba real: `docker stop uptime-kuma` → llegó **Problem** (High) y, al arrancarlo, **Resolved** en 1 min.
+  Zabbix y Kuma se vigilan entre sí.
+- La hora del mensaje salía en UTC: la zona horaria del LXC se cambió a `America/Costa_Rica`.
+- **Lección:** revisar las capturas antes de compartirlas; un token visible se regenera con `/revoke`.
+
 ### Pendientes
 
-- [ ] NetBox: servicios, plataformas, `TIME_ZONE`, port forwarding `8000`, monitor en Kuma y respaldo (`pg_dump`).
-- [ ] Respaldo del CT 102 (Jellyfin) hacia `tank/backups`.
-- [ ] Zabbix: agente en Proxmox y alertas a Telegram.
+- [ ] NetBox: servicios, plataformas, `TIME_ZONE`, port forwarding `8000` y respaldo (`pg_dump`).
+- [ ] Respaldos: primera ejecución (`TASK OK`) y prueba de restauración.
+- [ ] Zabbix: agente en Proxmox. Después: Grafana.
 - [ ] ADR 0003 (Zabbix en LXC) y ADR 0004 (Jellyfin en LXC).
