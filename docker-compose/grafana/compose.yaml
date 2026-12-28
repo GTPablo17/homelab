@@ -1,0 +1,14 @@
+# Grafana: dashboards del homelab (lee los datos de Zabbix por su API)
+# Ruta en docker-host: /opt/stacks/grafana
+services:
+  grafana:
+    image: grafana/grafana:latest     # edición libre (OSS)
+    container_name: grafana
+    restart: unless-stopped           # vuelve sola tras reiniciar docker-host (lección de NetBox)
+    ports:
+      - "3000:3000"                   # 3001 = Uptime Kuma, 8000 = NetBox: el 3000 está libre
+    volumes:
+      - grafana-data:/var/lib/grafana # dashboards, usuarios, fuentes de datos y plugins persisten
+
+volumes:
+  grafana-data:
