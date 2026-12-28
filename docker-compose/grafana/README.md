@@ -1,7 +1,7 @@
 # Grafana – dashboards del homelab
 
 - **Fecha:** 2026-12-28
-- **Estado:** En uso. Conectado a Zabbix con un usuario de solo lectura; dashboard "Homelab" con 5 paneles.
+- **Estado:** En uso. Dos fuentes de datos (Zabbix y Prometheus) y 3 dashboards (ver [§5](#5-por-qué-3-dashboards)).
 - **Dónde:** contenedor en docker-host, `http://10.10.10.20:3000`
 - **Archivos:** [`compose.yaml`](compose.yaml)
 
@@ -141,6 +141,59 @@ arrastrando la esquina inferior derecha del panel; se mueve arrastrando el títu
   por separado.
 - "No problems": ningún trigger en estado PROBLEM.
 
+## 5. ¿Por qué 3 dashboards?
+
+Grafana junta **dos fuentes de datos** ([Zabbix](../../zabbix/README.md) y [Prometheus](../prometheus/README.md)), y
+cada dashboard responde **una pregunta distinta**:
+
+| Dashboard | Fuente | Cómo se hizo | Pregunta que responde |
+|---|---|---|---|
+| **Homelab** | Zabbix | **A mano**, panel por panel (§4) | **"¿Está todo bien?"**: la vista general del lab en una pantalla |
+| **Node Exporter Full** (ID 1860) | Prometheus (node_exporter) | Importado de la comunidad | **"¿Qué le pasa a este equipo?"**: un Linux a fondo (Proxmox o docker-host) |
+| **Proxmox via Prometheus** (ID 10347) | Prometheus (pve-exporter) | Importado de la comunidad | **"¿Qué le pasa a esta VM?"**: cada VM y LXC por separado |
+
+### Homelab: la pantalla del NOC
+
+- **Para qué:** abrirlo primero. Si todo está verde y en *Problemas activos* dice *No problems*, no hay nada que hacer.
+- **Qué muestra:** temperatura de los discos, CPU de todos los equipos (incluido el MikroTik), tráfico de Internet,
+  espacio de ZFS y los problemas activos de Zabbix.
+- **Por qué a mano:** para aprender a armar paneles (consultas, expresiones regulares `/…/`, unidades, umbrales,
+  distribución en 24 columnas) y porque mezcla datos de equipos muy distintos (SMART, SNMP, agentes) que ningún
+  dashboard de la comunidad junta así.
+- **Por qué con Zabbix:** Zabbix es la herramienta principal del lab y la que alerta por Telegram; los *Problemas
+  activos* son sus triggers.
+
+### Node Exporter Full: el diagnóstico de un equipo
+
+- **Para qué:** cuando algo anda lento o raro en un equipo Linux y hay que saber **por qué**: CPU por tipo (user,
+  system, iowait), presión (cuánto esperan los procesos), RAM y caché, swap, discos, red, sistema de archivos y ZFS.
+- **Cómo se usa:** el selector **Nodename** de arriba cambia de equipo (`server` o `docker-host`) sin tocar los paneles:
+  son las **etiquetas** de Prometheus en acción.
+- **Por qué importado:** es el dashboard más descargado de Grafana. Rehacer cientos de paneles a mano no aporta;
+  reutilizar lo que la comunidad ya resolvió es una práctica normal.
+
+### Proxmox via Prometheus: las VMs una por una
+
+- **Para qué:** ver qué VM o LXC consume más, si alguna se apagó y cómo se llenan los storages.
+- **Qué aporta que los otros no:** el node_exporter ve a Proxmox como un Linux más; este dashboard usa la **API de
+  Proxmox** y separa el consumo por invitado.
+- **Dato curioso que muestra:** docker-host usa ~24 % de RAM visto desde adentro y ~51 % visto desde Proxmox, porque el
+  hipervisor cuenta la memoria que la VM ya tocó (incluida su caché). En los LXC coincide porque comparten el kernel.
+
+### Cómo se usan juntos
+
+```
+Homelab ("¿está todo bien?")
+   │  algo en rojo o un problema activo
+   ├──► ¿es un equipo? ───► Node Exporter Full  (elegir Nodename)
+   └──► ¿es una VM/LXC? ──► Proxmox via Prometheus
+```
+
+Es el mismo flujo de un NOC: **resumen → detalle → causa**. Y muestra algo habitual en empresas: cada área usa su
+herramienta de monitoreo, y **Grafana las junta** en un solo lugar.
+
+**Tip:** marcar **Homelab** con la ⭐ para que aparezca primero en *Dashboards → Starred*.
+
 ## Problemas encontrados
 
 | Problema | Causa | Solución |
@@ -181,5 +234,4 @@ docker logs grafana --since 3m 2>&1 | grep -i -E 'zabbix|error' | tail -20
   código**.
 - Acortar los nombres de las series (*Functions → Alias → setAliasByRegex*).
 - Panel con la vida restante del SSD cuando exista el item en Zabbix.
-- Prometheus como segunda fuente de datos y comparar.
 - Monitor de Grafana en Uptime Kuma.
