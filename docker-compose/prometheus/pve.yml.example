@@ -1,0 +1,7 @@
+# Copiar a pve.yml y poner el token real. pve.yml NUNCA va al repo.
+# Permisos: 644 (con 600 el usuario interno del contenedor no puede leerlo).
+default:
+  user: prometheus@pve
+  token_name: monitoring
+  token_value: <TOKEN-DE-PROXMOX>
+  verify_ssl: false       # Proxmox usa un certificado autofirmado

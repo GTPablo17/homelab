@@ -1,0 +1,27 @@
+# Prometheus + pve-exporter
+# Ruta en docker-host: /opt/stacks/prometheus
+services:
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    restart: unless-stopped
+    command:                                   # al poner command se REEMPLAZAN los parámetros por defecto
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d      # solo 15 días de historia: cuida el SSD
+    ports:
+      - "9090:9090"                            # web y API de Prometheus
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro   # :ro = el contenedor solo lo lee
+      - prometheus-data:/prometheus            # la base de datos de series de tiempo
+
+  pve-exporter:
+    image: prompve/prometheus-pve-exporter:latest
+    container_name: pve-exporter
+    restart: unless-stopped
+    # Sin ports: solo Prometheus le habla, por la red interna del stack (nombre pve-exporter:9221)
+    volumes:
+      - ./pve.yml:/etc/prometheus/pve.yml:ro   # contiene el token: NO va al repo (ver pve.yml.example)
+
+volumes:
+  prometheus-data:

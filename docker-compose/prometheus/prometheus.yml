@@ -1,0 +1,30 @@
+# Qué va a buscar Prometheus, y cada cuánto
+global:
+  scrape_interval: 30s            # cada 30 s (menos escrituras en el SSD)
+
+scrape_configs:
+  - job_name: prometheus          # Prometheus se vigila a sí mismo
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: node                # node_exporter (paquete prometheus-node-exporter)
+    static_configs:
+      - targets:
+          - "10.10.10.10:9100"    # Proxmox
+          - "10.10.10.20:9100"    # docker-host
+
+  - job_name: pve                 # pve-exporter: métricas de la API de Proxmox
+    metrics_path: /pve
+    params:
+      module: [default]           # la sección "default" de pve.yml
+      cluster: ["1"]              # métricas del clúster (VMs, LXC, storages)
+      node: ["1"]                 # métricas del nodo
+    static_configs:
+      - targets: ["10.10.10.10"]  # el Proxmox que se va a consultar
+    relabel_configs:              # patrón "multi-target exporter":
+      - source_labels: [__address__]
+        target_label: __param_target      # la IP de Proxmox viaja como ?target=10.10.10.10
+      - source_labels: [__param_target]
+        target_label: instance            # y queda como etiqueta instance
+      - target_label: __address__
+        replacement: pve-exporter:9221    # pero a quien se le pregunta es al exporter
