@@ -541,3 +541,29 @@ Guía completa: [`docker-compose/netbox/README.md`](../docker-compose/netbox/REA
 - [ ] Comprar SSD nuevo (1-2 meses) y medir escritura diaria: `Host_Writes_GiB` hoy = 70 215.
 - [ ] Zabbix: item de SSD_Life_Left con trigger, filtrar interfaces `fw*`/`tap*`, ADR 0003.
 - [ ] Grafana conectado a Zabbix.
+
+## 2026-12-28
+
+### Grafana conectado a Zabbix
+
+- **Grafana** en docker-host (`/opt/stacks/grafana`, puerto 3000), con volumen y `restart: unless-stopped`.
+  Guía: [`docker-compose/grafana`](../docker-compose/grafana/README.md).
+- **Usuario de solo lectura en Zabbix** para Grafana: rol con la API limitada a `*.get` (Allow list), grupo con
+  permiso **Read** sobre los hosts y **token de API**.
+- **Dos errores, una lección:** Grafana decía *"Could not connect to given url"*. `curl` desde la VM y desde el
+  contenedor demostró que la red estaba bien; `docker logs` mostró la causa real: `No permissions to call
+  "hostgroup.get"`. El rol estaba en **Deny list** (prohibía justo lo necesario) y el usuario no estaba en ningún
+  grupo. Corregido → *Zabbix API version 8.0.1* ✅.
+- **Dashboard "Homelab"**: temperatura de discos, CPU de todos los equipos, tráfico de Internet (ether1 del hEX S),
+  espacio usado de ZFS y problemas activos. Se ve el arranque del servidor a las 09:07: discos de ~22 °C a 28-35 °C.
+
+### Respaldos
+
+- El primer respaldo programado (lunes 00:00) se perdió: el servidor estaba apagado. Hay que verificar si
+  *Repetir perdidos* lo ejecutó al encender.
+
+### Pendientes
+
+- [ ] Respaldos: verificar `/tank/backups/dump/`, Run now si falta, prueba de restauración.
+- [ ] Grafana: exportar el dashboard a JSON en el repo, monitor en Uptime Kuma.
+- [ ] Siguiente herramienta de la Fase 2: Prometheus (+ node exporter / pve exporter).
