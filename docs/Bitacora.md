@@ -557,6 +557,20 @@ Guía completa: [`docker-compose/netbox/README.md`](../docker-compose/netbox/REA
 - **Dashboard "Homelab"**: temperatura de discos, CPU de todos los equipos, tráfico de Internet (ether1 del hEX S),
   espacio usado de ZFS y problemas activos. Se ve el arranque del servidor a las 09:07: discos de ~22 °C a 28-35 °C.
 
+### Prometheus
+
+- **node_exporter** (paquete de Debian) en Proxmox y docker-host; **Prometheus** en docker-host
+  (`/opt/stacks/prometheus`, puerto 9090), scrape cada 30 s y retención de 15 días para cuidar el SSD.
+  Guía: [`docker-compose/prometheus`](../docker-compose/prometheus/README.md).
+- **pve-exporter** con usuario `prometheus@pve` (rol PVEAuditor, solo lectura) y token: métricas de cada VM, LXC y
+  storage. 4 targets en UP.
+- En Grafana: fuente Prometheus y dashboards de la comunidad **1860** (Node Exporter Full) y **10347** (Proxmox via
+  Prometheus).
+- Errores aprendidos: Docker crea una **carpeta** si el archivo a montar no existe; con `chmod 600` el contenedor no
+  podía leer `pve.yml`.
+- Comparación con Zabbix: Prometheus es más rápido de sumar equipos y dashboards; Zabbix sigue como principal por
+  alertas y SNMP.
+
 ### Respaldos
 
 - El primer respaldo programado (lunes 00:00) se perdió: el servidor estaba apagado. Hay que verificar si
@@ -566,4 +580,5 @@ Guía completa: [`docker-compose/netbox/README.md`](../docker-compose/netbox/REA
 
 - [ ] Respaldos: verificar `/tank/backups/dump/`, Run now si falta, prueba de restauración.
 - [ ] Grafana: exportar el dashboard a JSON en el repo, monitor en Uptime Kuma.
-- [ ] Siguiente herramienta de la Fase 2: Prometheus (+ node exporter / pve exporter).
+- [ ] Prometheus: monitor en Kuma; opcional Alertmanager y snmp_exporter.
+- [ ] Siguiente herramienta de la Fase 2: LibreNMS (comparar con Zabbix).
